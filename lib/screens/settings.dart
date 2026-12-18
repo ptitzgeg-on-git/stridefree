@@ -1,5 +1,4 @@
 // Profile and settings.
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +7,7 @@ import '../l10n.dart';
 import '../state.dart';
 import '../widgets.dart';
 import 'import.dart';
+import 'profiles.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -15,6 +15,8 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<SettingsStore>();
+    final profiles = context.watch<ProfileStore>();
+    final me = profiles.current;
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.profileAndSettings)),
@@ -25,6 +27,18 @@ class SettingsScreen extends StatelessWidget {
             _LanguageTile(current: s.language, onChanged: s.setLanguage),
           ]),
           _Section(l10n.profile, [
+            const ProfilePicker(),
+            _Row(
+              l10n.profileName,
+              TextButton.icon(
+                icon: const Icon(Icons.edit, size: 18),
+                label: Text(ProfileStore.nameOf(me)),
+                onPressed: () async {
+                  final name = await askProfileName(context, initial: me.name);
+                  if (name != null) profiles.rename(me, name);
+                },
+              ),
+            ),
             _Row(
               l10n.weight,
               AdjustControl(
@@ -62,6 +76,34 @@ class SettingsScreen extends StatelessWidget {
               l10n.profileFormulaHelp(s.maxHr),
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
+            if (me.id.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  style: TextButton.styleFrom(foregroundColor: cs.error),
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        title: Text('${l10n.deleteProfile} : ${me.name}'),
+                        content: Text(l10n.deleteProfileBody),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(c, false),
+                            child: Text(l10n.cancel),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(c, true),
+                            child: Text(l10n.delete),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok == true) await profiles.remove(me);
+                  },
+                  child: Text(l10n.deleteProfile),
+                ),
+              ),
           ]),
           _Section(l10n.goals, [
             _Row(
@@ -184,7 +226,7 @@ class SettingsScreen extends StatelessWidget {
               onChanged: (v) => s.setFitShow(prefer: v),
             ),
           ]),
-          if (!kIsWeb) _Section(l10n.diagnostics, const [_DiagnosticsCard()]),
+          _Section(l10n.diagnostics, const [_DiagnosticsCard()]),
           _Section(l10n.about, [
             Text(
               l10n.aboutDescription,
@@ -363,7 +405,7 @@ class _DiagnosticsCardState extends State<_DiagnosticsCard> {
 }
 
 /// Supported language codes (stored values).
-const _langCodes = ['system', 'tr', 'en', 'es'];
+const _langCodes = ['system', 'tr', 'en', 'es', 'fr'];
 
 /// Language names are shown in their own language so users can find theirs even
 /// if the app opens in another language.
@@ -371,6 +413,7 @@ String _langName(String code) => switch (code) {
   'tr' => 'Türkçe',
   'en' => 'English',
   'es' => 'Español',
+  'fr' => 'Français',
   _ => l10n.system,
 };
 

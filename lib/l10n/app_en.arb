@@ -574,5 +574,20 @@
         "type": "int"
       }
     }
+  },
+  "defaultProfileName": "Me",
+  "whoIsTraining": "Who's training?",
+  "profileName": "First name",
+  "deleteProfile": "Delete this profile",
+  "deleteProfileBody": "The history and settings of this profile will be erased.",
+  "beltStoppedHelp": "Treadmill stopped: workout paused. Restart the belt or tap Resume.",
+  "coolingDownHelp": "Goal reached! Slowing down gently before stopping.",
+  "gentleResumeHelp": "Gentle restart, back up to {speed} km/h",
+  "@gentleResumeHelp": {
+    "placeholders": {
+      "speed": {
+        "type": "Object"
+      }
+    }
   }
 }

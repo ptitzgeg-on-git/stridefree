@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../l10n.dart';
 import '../models.dart';
 import '../state.dart';
+import 'profiles.dart';
 import 'scan.dart';
 import 'workout.dart';
 
@@ -40,8 +41,9 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Text(
                   'StrideFree',
-                  style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Container(
@@ -64,7 +66,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+
+            // ------- Who is training -------
+            Text(
+              l10n.whoIsTraining,
+              style: TextStyle(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 4),
+            const ProfilePicker(),
+            const SizedBox(height: 12),
 
             // ------- Weekly goal -------
             Card(

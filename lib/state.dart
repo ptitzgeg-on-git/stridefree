@@ -17,10 +17,35 @@ import 'models.dart';
 
 late SharedPreferences prefs;
 
+/// Prefix for what belongs to one person (body data, goals, history). The first
+/// profile has none, so data saved before profiles existed stays where it was.
+String _mine(String key) {
+  final id = prefs.getString('profile') ?? '';
+  return id.isEmpty ? key : '$id/$key';
+}
+
 // ---------------------------------------------------------------------------
 class SettingsStore extends ChangeNotifier {
-  double weightKg = prefs.getDouble('weight') ?? 75;
-  double heightCm = prefs.getDouble('height') ?? 170;
+  late double weightKg, heightCm;
+
+  SettingsStore() {
+    _loadMine();
+  }
+
+  void _loadMine() {
+    weightKg = prefs.getDouble(_mine('weight')) ?? 75;
+    heightCm = prefs.getDouble(_mine('height')) ?? 170;
+    age = prefs.getInt(_mine('age')) ?? 30;
+    speedLimit = prefs.getDouble(_mine('speedLimit')) ?? 16;
+    speedStep = prefs.getDouble(_mine('speedStep')) ?? 0.5;
+    weeklyGoalKm = prefs.getDouble(_mine('weeklyGoal')) ?? 20;
+  }
+
+  /// Another profile was selected.
+  void reload() {
+    _loadMine();
+    notifyListeners();
+  }
 
   /// The app's 3 s countdown on start. null = not asked yet (counts down).
   /// Can be turned off if the treadmill already does its own countdown.
@@ -31,23 +56,21 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  int age = prefs.getInt('age') ?? 30;
-  double speedLimit = prefs.getDouble('speedLimit') ?? 16;
-  double speedStep = prefs.getDouble('speedStep') ?? 0.5;
-  double weeklyGoalKm = prefs.getDouble('weeklyGoal') ?? 20;
+  late int age;
+  late double speedLimit, speedStep, weeklyGoalKm;
   bool fitshowMiles = prefs.getBool('fsMiles') ?? false;
   bool preferFitShow = prefs.getBool('fsPrefer') ?? false;
 
   /// Diagnostic logging of Bluetooth connections. Off unless the user enables
   /// it in Profile > Diagnostics. The log file itself is optional.
-  bool diagnosticsLogEnabled = prefs.getBool('diagLog') ?? false;
+  bool diagnosticsLogEnabled = prefs.getBool('diagLog') ?? kIsWeb;
 
   void setDiagnosticsLog(bool v) {
     prefs.setBool('diagLog', diagnosticsLogEnabled = v);
     notifyListeners();
   }
 
-  /// UI language: 'system', 'tr', 'en' or 'es'.
+  /// UI language: 'system', 'tr', 'en', 'es' or 'fr'.
   String language = prefs.getString('lang') ?? 'system';
 
   /// Language for MaterialApp; null follows the phone's language.
@@ -59,6 +82,7 @@ class SettingsStore extends ChangeNotifier {
       'tr' => const Locale('tr'),
       'en' => const Locale('en'),
       'es' => const Locale('es'),
+      'fr' => const Locale('fr'),
       _ => resolvedSystemLocale(),
     });
   }
@@ -136,12 +160,13 @@ class SettingsStore extends ChangeNotifier {
     double? step,
     double? weekly,
   }) {
-    if (weight != null) prefs.setDouble('weight', weightKg = weight);
-    if (height != null) prefs.setDouble('height', heightCm = height);
-    if (age != null) prefs.setInt('age', this.age = age);
-    if (limit != null) prefs.setDouble('speedLimit', speedLimit = limit);
-    if (step != null) prefs.setDouble('speedStep', speedStep = step);
-    if (weekly != null) prefs.setDouble('weeklyGoal', weeklyGoalKm = weekly);
+    if (weight != null) prefs.setDouble(_mine('weight'), weightKg = weight);
+    if (height != null) prefs.setDouble(_mine('height'), heightCm = height);
+    if (age != null) prefs.setInt(_mine('age'), this.age = age);
+    if (limit != null) prefs.setDouble(_mine('speedLimit'), speedLimit = limit);
+    if (step != null) prefs.setDouble(_mine('speedStep'), speedStep = step);
+    if (weekly != null)
+      prefs.setDouble(_mine('weeklyGoal'), weeklyGoalKm = weekly);
     notifyListeners();
   }
 
@@ -154,6 +179,78 @@ class SettingsStore extends ChangeNotifier {
     if (p < 0.8) return 3;
     if (p < 0.9) return 4;
     return 5;
+  }
+}
+
+// ---------------------------------------------------------------------------
+class Profile {
+  final String id;
+  String name;
+  Profile(this.id, this.name);
+}
+
+/// Several people on one phone: each has their own body data, goals and history.
+class ProfileStore extends ChangeNotifier {
+  final SettingsStore settings;
+  final HistoryStore history;
+  final List<Profile> all = [];
+
+  ProfileStore(this.settings, this.history) {
+    final raw = prefs.getString('profiles');
+    if (raw != null) {
+      for (final e in jsonDecode(raw) as List) {
+        all.add(Profile(e['id'] as String, e['name'] as String));
+      }
+    }
+    if (all.isEmpty) all.add(Profile('', ''));
+  }
+
+  Profile get current {
+    final id = prefs.getString('profile') ?? '';
+    return all.firstWhere((p) => p.id == id, orElse: () => all.first);
+  }
+
+  static String nameOf(Profile p) =>
+      p.name.isEmpty ? l10n.defaultProfileName : p.name;
+
+  void _save() {
+    prefs.setString(
+      'profiles',
+      jsonEncode([
+        for (final p in all) {'id': p.id, 'name': p.name},
+      ]),
+    );
+    notifyListeners();
+  }
+
+  void select(Profile p) {
+    prefs.setString('profile', p.id);
+    settings.reload();
+    history.reload();
+    notifyListeners();
+  }
+
+  void add(String name) {
+    final p = Profile('p${DateTime.now().microsecondsSinceEpoch}', name);
+    all.add(p);
+    _save();
+    select(p);
+  }
+
+  void rename(Profile p, String name) {
+    p.name = name;
+    _save();
+  }
+
+  /// Deletes an added profile and everything recorded for it.
+  Future<void> remove(Profile p) async {
+    if (p.id.isEmpty) return;
+    select(all.first);
+    all.remove(p);
+    for (final k in prefs.getKeys().toList()) {
+      if (k.startsWith('${p.id}/')) await prefs.remove(k);
+    }
+    _save();
   }
 }
 
@@ -210,7 +307,18 @@ class HistoryStore extends ChangeNotifier {
   final List<WorkoutSession> sessions = [];
 
   HistoryStore() {
-    final raw = prefs.getString('history');
+    _load();
+  }
+
+  /// Another profile was selected.
+  void reload() {
+    sessions.clear();
+    _load();
+    notifyListeners();
+  }
+
+  void _load() {
+    final raw = prefs.getString(_mine('history'));
     if (raw != null) {
       sessions.addAll(
         (jsonDecode(raw) as List).map(
@@ -223,7 +331,7 @@ class HistoryStore extends ChangeNotifier {
 
   void _save() {
     prefs.setString(
-      'history',
+      _mine('history'),
       jsonEncode(sessions.map((s) => s.toJson()).toList()),
     );
     notifyListeners();
@@ -527,6 +635,42 @@ class WorkoutController extends ChangeNotifier {
   DateTime? _kickUntil;
   DateTime? _lastKick;
 
+  /// How long to wait for the treadmill's own start signal before showing the
+  /// controls anyway (longer than the usual 3-5 s console countdown).
+  @visibleForTesting
+  Duration startTimeout = const Duration(seconds: 8);
+  int _startId = 0; // a cancelled start must not resume into the next one
+
+  // ---- safety: the treadmill's own console always wins ----
+
+  /// Clock, replaceable in tests.
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
+  /// Paused because the belt was stopped from the treadmill itself.
+  bool pausedByBelt = false;
+
+  /// Goal/program reached: slowing down step by step before stopping.
+  bool coolingDown = false;
+  DateTime? _coolUntil;
+
+  /// Speed being worked back up to after a pause (null: not ramping).
+  double? get rampGoal => _rampGoal;
+  double? _rampGoal;
+
+  /// A resumed belt restarts at this speed at most (km/h), then climbs.
+  static const _gentleSpeed = 3.0;
+
+  /// How much of the program's speeds to apply: lowered when the user slows down.
+  double _effort = 1;
+
+  DateTime? _lastCommand;
+  double? _kickLow, _kickPeak; // belt speed seen while waiting for the target
+  bool _beltMoved = false;
+  DateTime? _watchFrom, _beltZeroSince, _beltBackSince;
+  double? _offSpeed; // steady speed that differs from the target
+  DateTime? _offSince;
+
   Timer? _timer;
   StreamSubscription? _dataSub;
   int? _lastDeviceDist;
@@ -564,7 +708,7 @@ class WorkoutController extends ChangeNotifier {
   int _elapsedNow() {
     final run = _runningSince == null
         ? 0.0
-        : DateTime.now().difference(_runningSince!).inMilliseconds / 1000;
+        : clock().difference(_runningSince!).inMilliseconds / 1000;
     return (_accumSec + run).floor();
   }
 
@@ -586,7 +730,7 @@ class WorkoutController extends ChangeNotifier {
     for (var i = 0; i <= segmentIndex; i++) {
       end += program!.segments[i].durationSec;
     }
-    return end - elapsed;
+    return end > elapsed ? end - elapsed : 0;
   }
 
   /// 0..1 – progress toward the goal / program (null in a free run)
@@ -665,6 +809,22 @@ class WorkoutController extends ChangeNotifier {
     pausedByDisconnect = false;
     beltNotMoving = false;
     _kickUntil = null;
+    _effort = 1;
+    _lastCommand = null;
+    _resetSafety();
+  }
+
+  void _resetSafety() {
+    pausedByBelt = false;
+    coolingDown = false;
+    _coolUntil = null;
+    _rampGoal = null;
+    _beltMoved = false;
+    _watchFrom = null;
+    _beltZeroSince = null;
+    _beltBackSince = null;
+    _offSpeed = null;
+    _offSince = null;
   }
 
   Future<void> _startRunning() async {
@@ -679,42 +839,53 @@ class WorkoutController extends ChangeNotifier {
     // app clock stopped and hold the target speed/incline until then. Treadmills
     // without a reliable start signal keep the previous immediate-start behavior.
     if (!t.supportsStartDetection) {
-      _startTime = DateTime.now();
+      _startTime = clock();
       _runningSince = _startTime;
       _lastTick = _startTime;
       state = RunState.running;
       WorkoutBackground.start(title, l10n.workoutStarted);
       await t.start();
       await _applyInitialTarget(t);
-      _armKick();
+      _armKick(coasting: true);
       _dataSub = dev.data.listen(_onData);
       _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
       notifyListeners();
       return;
     }
 
+    final startId = ++_startId;
+    bool cancelled() => state != RunState.starting || startId != _startId;
     state = RunState.starting;
     countdown = 0;
     notifyListeners();
     WorkoutBackground.start(title, l10n.starting);
     try {
       await t.start();
-      if (state != RunState.starting) return;
-      await t.waitForStart();
-      if (state != RunState.starting) return;
+      if (cancelled()) return;
+      // Some treadmills (e.g. Mobvoi) expose time/distance counters that stay at
+      // 0, so the start signal never comes. Don't lock the user out of the
+      // controls: carry on after [startTimeout], _kickIfStalled does the rest.
+      await t.waitForStart().timeout(
+        startTimeout,
+        onTimeout: () => DiagnosticsLog.instance.event(
+          'WORKOUT',
+          'No start signal after ${startTimeout.inSeconds}s, continuing',
+        ),
+      );
+      if (cancelled()) return;
     } catch (_) {
-      if (state == RunState.starting) finish();
+      if (!cancelled()) finish();
       return;
     }
 
-    final now = DateTime.now();
+    final now = clock();
     _startTime = now;
     _runningSince = now;
     _lastTick = now;
     state = RunState.running;
     await _applyInitialTarget(t);
     if (state != RunState.running) return;
-    _armKick();
+    _armKick(coasting: true);
     _dataSub = dev.data.listen(_onData);
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     WorkoutBackground.update(title, l10n.workoutStarted);
@@ -725,13 +896,13 @@ class WorkoutController extends ChangeNotifier {
     if (program != null) {
       _applySegment(0);
     } else {
-      targetSpeed = 3.0;
-      await t.setSpeed(targetSpeed);
+      await _command(_gentleSpeed);
     }
+    _watchFrom = clock().add(_beltGrace);
   }
 
   void _onData(TreadmillData d) {
-    final now = DateTime.now();
+    final now = clock();
     final sinceData = _lastDataAt == null
         ? 0.0
         : now.difference(_lastDataAt!).inMilliseconds / 1000;
@@ -761,9 +932,16 @@ class WorkoutController extends ChangeNotifier {
         final delta = dist - _lastDeviceDist!;
         // Jumps above 25 km/h are counter resets/corrupt data.
         final maxDelta = 7 * (sinceData < 1 ? 1 : sinceData) + 100;
-        if (delta >= 0 && delta <= maxDelta) {
-          distanceM += delta;
-          elevationM += delta * (incline / 100);
+        // A counter stuck at 0 must not disable the speed-based estimate: trust
+        // it only once it moves. The first step covers metres already estimated.
+        if (delta > 0 && delta <= maxDelta) {
+          if (_usingDeviceDist) {
+            distanceM += delta;
+            elevationM += delta * (incline / 100);
+          } else if (delta > distanceM) {
+            elevationM += (delta - distanceM) * (incline / 100);
+            distanceM = delta.toDouble();
+          }
           _usingDeviceDist = true;
         }
       }
@@ -773,9 +951,15 @@ class WorkoutController extends ChangeNotifier {
     if (st != null) {
       if (counting && _lastDeviceSteps != null) {
         final delta = st - _lastDeviceSteps!;
-        if (delta >= 0 && delta < 1000) {
-          steps += delta;
-          _usingDeviceSteps = true;
+        // Like the distance: a counter stuck at 0 must not disable the estimate.
+        if (delta > 0 && delta < 1000) {
+          if (_usingDeviceSteps) {
+            steps += delta;
+          } else {
+            // The first move replaces what was estimated so far.
+            steps = delta.toDouble();
+            _usingDeviceSteps = true;
+          }
         }
       }
       _lastDeviceSteps = st;
@@ -787,6 +971,7 @@ class WorkoutController extends ChangeNotifier {
 
   void _tick() {
     if (state == RunState.paused) {
+      _resumeIfBeltRestarted(clock());
       notifyListeners();
       return;
     }
@@ -794,6 +979,10 @@ class WorkoutController extends ChangeNotifier {
 
     // Auto-pause if the treadmill disconnected (stop counting time and distance).
     if (dev.treadmill == null) {
+      if (coolingDown) {
+        finish();
+        return;
+      }
       // If it dropped while suspended, the counters can't be read: count the gap at
       // the last speed (max 1 hour).
       if (_pendingGap > 0) _creditGap(_pendingGap.clamp(0, 3600).toDouble());
@@ -806,11 +995,17 @@ class WorkoutController extends ChangeNotifier {
       return;
     }
 
-    final now = DateTime.now();
+    final now = clock();
     var dt = now.difference(_lastTick ?? now).inMilliseconds / 1000;
     _lastTick = now;
     elapsed = _elapsedNow();
-    _kickIfStalled(now);
+    if (dt <= _gapThreshold) {
+      _kickIfStalled(now);
+      _watchBelt(now);
+      if (state != RunState.running) return;
+      _followRamp(now);
+      if (state != RunState.running) return;
+    }
     if (dt > _gapThreshold) {
       // The app was suspended. Don't estimate distance here; _onData makes it up
       // when counters arrive (if it disconnects first, at the last speed above).
@@ -855,6 +1050,10 @@ class WorkoutController extends ChangeNotifier {
       );
     }
 
+    if (coolingDown) {
+      notifyListeners();
+      return;
+    }
     if (program != null) {
       var acc = 0, idx = program!.segments.length;
       for (var i = 0; i < program!.segments.length; i++) {
@@ -865,7 +1064,7 @@ class WorkoutController extends ChangeNotifier {
         }
       }
       if (idx >= program!.segments.length) {
-        finish();
+        _coolDown();
         return;
       }
       if (idx != segmentIndex) _applySegment(idx);
@@ -877,7 +1076,7 @@ class WorkoutController extends ChangeNotifier {
         GoalType.calories => kcal >= goal.value,
       };
       if (done) {
-        finish();
+        _coolDown();
         return;
       }
     }
@@ -886,15 +1085,14 @@ class WorkoutController extends ChangeNotifier {
 
   void _pauseClock() {
     if (_runningSince != null) {
-      _accumSec +=
-          DateTime.now().difference(_runningSince!).inMilliseconds / 1000;
+      _accumSec += clock().difference(_runningSince!).inMilliseconds / 1000;
       _runningSince = null;
     }
     elapsed = _accumSec.floor();
   }
 
   void _resumeClock() {
-    _runningSince = DateTime.now();
+    _runningSince = clock();
     _lastTick = _runningSince;
   }
 
@@ -927,16 +1125,164 @@ class WorkoutController extends ChangeNotifier {
     segmentIndex = i;
     final s = program!.segments[i];
     HapticFeedback.heavyImpact();
-    if (i > 0) _armKick();
-    setSpeed(s.speed);
+    final v = s.speed * _effort;
+    if (_rampGoal != null && v > targetSpeed) {
+      _rampGoal = v; // still warming up after a pause: keep climbing gently
+    } else {
+      _rampGoal = null;
+      _command(v);
+      if (i > 0) _armKick();
+    }
     setIncline(s.incline);
   }
 
-  void _armKick({DateTime? at}) {
-    final now = at ?? DateTime.now();
+  /// [coasting]: the belt may still be slowing down by itself (start, resume), so
+  /// a falling speed only counts as the user's choice once it has risen again.
+  void _armKick({DateTime? at, bool coasting = false}) {
+    final now = at ?? clock();
     _kickUntil = now.add(const Duration(seconds: 20));
     _lastKick = now;
+    _kickLow = null;
+    _kickPeak = !coasting && speed >= 0.5 && speed < targetSpeed ? speed : null;
     beltNotMoving = false;
+  }
+
+  /// Sends a speed chosen by the app itself (program, ramp, slow-down).
+  Future<void> _command(double v) async {
+    final t = dev.treadmill;
+    if (t == null) return;
+    final lim = settings.speedLimit < t.maxSpeed
+        ? settings.speedLimit
+        : t.maxSpeed;
+    targetSpeed = double.parse(v.clamp(t.minSpeed, lim).toStringAsFixed(1));
+    _lastCommand = clock();
+    _offSpeed = null;
+    notifyListeners();
+    // A paused belt gets its speed when it resumes.
+    if (state != RunState.paused) await t.setSpeed(targetSpeed);
+  }
+
+  /// The speed was changed on the treadmill's console: follow it, never fight it.
+  void _adoptConsoleSpeed(double v) {
+    DiagnosticsLog.instance.event(
+      'WORKOUT',
+      'Console speed adopted: $targetSpeed -> $v km/h',
+    );
+    targetSpeed = double.parse(v.toStringAsFixed(1));
+    _kickUntil = null;
+    _rampGoal = null;
+    _offSpeed = null;
+    _noteEffort();
+  }
+
+  /// In a program, a slower speed also applies to the next segments.
+  void _noteEffort() {
+    final s = currentSegment;
+    if (s != null && s.speed > 0) {
+      _effort = (targetSpeed / s.speed).clamp(0.3, 1.0);
+    }
+  }
+
+  static const _beltGrace = Duration(seconds: 12);
+
+  /// Detects what the user does on the treadmill's console: belt stopped, or
+  /// another speed held for a few seconds.
+  void _watchBelt(DateTime now) {
+    final v = speed;
+    if (v >= 0.5) {
+      _beltMoved = true;
+      _beltZeroSince = null;
+    } else if (_beltMoved && !now.isBefore(_watchFrom ?? now)) {
+      _beltZeroSince ??= now;
+      if (now.difference(_beltZeroSince!).inSeconds >= 3) {
+        _pauseByBelt();
+        return;
+      }
+    }
+
+    if (_kickUntil != null ||
+        coolingDown ||
+        v < 0.5 ||
+        (v - targetSpeed).abs() <= 0.3) {
+      _offSpeed = null;
+      return;
+    }
+    if (_offSpeed == null || (v - _offSpeed!).abs() > 0.15) {
+      _offSpeed = v;
+      _offSince = now;
+    } else if (now.difference(_offSince!).inSeconds >= 3 &&
+        now.difference(_lastCommand ?? _offSince!).inSeconds >= 6) {
+      _adoptConsoleSpeed(v);
+    }
+  }
+
+  void _pauseByBelt() {
+    DiagnosticsLog.instance.event('WORKOUT', 'Belt stopped at the treadmill');
+    if (coolingDown) {
+      finish();
+      return;
+    }
+    _pauseClock();
+    state = RunState.paused;
+    pausedByBelt = true;
+    _beltBackSince = null;
+    _kickUntil = null;
+    _rampGoal = null;
+    _autosave();
+    HapticFeedback.heavyImpact();
+    notifyListeners();
+  }
+
+  /// Belt restarted from the console: count again, without sending any command.
+  void _resumeIfBeltRestarted(DateTime now) {
+    if (!pausedByBelt || dev.treadmill == null || speed < 0.5) {
+      _beltBackSince = null;
+      return;
+    }
+    _beltBackSince ??= now;
+    if (now.difference(_beltBackSince!).inSeconds < 2) return;
+    _resetSafety();
+    targetSpeed = double.parse(speed.toStringAsFixed(1));
+    state = RunState.running;
+    _resumeClock();
+  }
+
+  /// Climbs back after a pause, or slows down at the end, one step at a time.
+  void _followRamp(DateTime now) {
+    final since = now.difference(_lastCommand ?? now).inSeconds;
+    if (coolingDown) {
+      if (speed <= _gentleSpeed || now.isAfter(_coolUntil!)) {
+        finish();
+      } else if (since >= 2) {
+        _command(_slower(targetSpeed));
+      }
+      return;
+    }
+    final goal = _rampGoal;
+    if (goal == null) return;
+    if (targetSpeed >= goal) {
+      _rampGoal = null;
+    } else if ((speed - targetSpeed).abs() <= 0.3 && since >= 3) {
+      _command(targetSpeed + 1 < goal ? targetSpeed + 1 : goal);
+      _armKick(at: now);
+    }
+  }
+
+  static double _slower(double v) => v - 1 > 2.5 ? v - 1 : 2.5;
+
+  /// Goal or program done: slow down, then stop. The user can still stop at once.
+  void _coolDown() {
+    final t = dev.treadmill;
+    if (t == null || !t.controllable || speed <= _gentleSpeed + 0.5) {
+      finish();
+      return;
+    }
+    coolingDown = true;
+    _coolUntil = clock().add(const Duration(seconds: 40));
+    _kickUntil = null;
+    _rampGoal = null;
+    HapticFeedback.heavyImpact();
+    _command(_slower(speed < targetSpeed ? speed : targetSpeed));
   }
 
   /// For tests: open the speed/incline resend window at [at] and step it.
@@ -944,6 +1290,8 @@ class WorkoutController extends ChangeNotifier {
   void debugArmKick(DateTime at) => _armKick(at: at);
   @visibleForTesting
   void debugKick(DateTime now) => _kickIfStalled(now);
+  @visibleForTesting
+  void debugTick() => _tick();
 
   /// If the treadmill hasn't reached the target speed (and incline) within 20 s
   /// of Start/Resume/segment change, resends the command every 3 s. Many treadmills
@@ -966,6 +1314,22 @@ class WorkoutController extends ChangeNotifier {
       _kickUntil = null;
       return;
     }
+    // Slowed down (or stopped) on the console while speeding up: obey the console.
+    final v = speed;
+    if (v < targetSpeed) {
+      final peak = _kickPeak;
+      if (peak == null) {
+        if (_kickLow == null || v < _kickLow!) _kickLow = v;
+        if (v > _kickLow! + 0.2) _kickPeak = v;
+      } else if (v > peak) {
+        _kickPeak = v;
+      } else if (v < peak - 0.25) {
+        _kickUntil = null;
+        _rampGoal = null;
+        if (v >= 0.5) _adoptConsoleSpeed(v);
+        return;
+      }
+    }
     if (now.isBefore(until)) {
       if (t.controllable && now.difference(_lastKick ?? now).inSeconds >= 3) {
         _lastKick = now;
@@ -978,15 +1342,15 @@ class WorkoutController extends ChangeNotifier {
     }
   }
 
-  Future<void> setSpeed(double v) async {
-    final t = dev.treadmill;
-    if (t == null) return;
-    final lim = settings.speedLimit < t.maxSpeed
-        ? settings.speedLimit
-        : t.maxSpeed;
-    targetSpeed = double.parse(v.clamp(t.minSpeed, lim).toStringAsFixed(1));
-    notifyListeners();
-    await t.setSpeed(targetSpeed);
+  /// Speed chosen by the user in the app.
+  Future<void> setSpeed(double v) {
+    // While slowing down at the end, only a lower speed is accepted.
+    if (coolingDown && v > targetSpeed) return Future.value();
+    _rampGoal = null;
+    _kickLow = _kickPeak = null;
+    final sent = _command(v);
+    _noteEffort();
+    return sent;
   }
 
   Future<void> setIncline(double v) async {
@@ -1006,6 +1370,14 @@ class WorkoutController extends ChangeNotifier {
   Future<bool> togglePause() async {
     final t = dev.treadmill;
     if (state == RunState.running) {
+      if (coolingDown) {
+        finish();
+        return true;
+      }
+      // Pausing halfway up the ramp: remember the speed being climbed to.
+      targetSpeed = _rampGoal ?? targetSpeed;
+      _rampGoal = null;
+      _kickUntil = null;
       _pauseClock();
       state = RunState.paused;
       _autosave();
@@ -1015,13 +1387,24 @@ class WorkoutController extends ChangeNotifier {
     }
     if (state == RunState.paused) {
       if (t == null) return false;
+      // Never back to full speed at once: restart gently, then climb. After a lost
+      // connection the belt may still be running: carry on from its speed.
+      final goal = targetSpeed;
+      final from = pausedByDisconnect && speed > _gentleSpeed
+          ? speed
+          : _gentleSpeed;
+      _resetSafety();
       pausedByDisconnect = false;
       state = RunState.running;
       _resumeClock();
-      _armKick();
+      targetSpeed = goal < from ? goal : from;
+      _rampGoal = goal > targetSpeed ? goal : null;
+      _watchFrom = clock().add(_beltGrace);
+      _armKick(coasting: true);
       notifyListeners();
       await t.start();
-      await t.setSpeed(targetSpeed);
+      if (state != RunState.running) return true;
+      await _command(targetSpeed);
       if (targetIncline != 0) await t.setIncline(targetIncline);
       return true;
     }
@@ -1054,10 +1437,10 @@ class WorkoutController extends ChangeNotifier {
     if (state == RunState.running) elapsed = _elapsedNow();
     final s = _snapshot();
     if (s == null || s.durationSec < 1) return;
-    prefs.setString(_kActiveWorkout, jsonEncode(s.toJson()));
+    prefs.setString(_mine(_kActiveWorkout), jsonEncode(s.toJson()));
   }
 
-  void _clearAutosave() => prefs.remove(_kActiveWorkout);
+  void _clearAutosave() => prefs.remove(_mine(_kActiveWorkout));
 
   /// Finishes, saves and returns the session (doesn't save if too short).
   WorkoutSession? finish() {
@@ -1080,6 +1463,8 @@ class WorkoutController extends ChangeNotifier {
     targetSpeed = 0;
     targetIncline = 0;
     pausedByDisconnect = false;
+    _kickUntil = null;
+    _resetSafety();
     notifyListeners();
     return s;
   }
@@ -1091,7 +1476,7 @@ class WorkoutController extends ChangeNotifier {
   /// Workout left unfinished in the previous run (the app was closed).
   WorkoutSession? get recoverable {
     if (active) return null;
-    final raw = prefs.getString(_kActiveWorkout);
+    final raw = prefs.getString(_mine(_kActiveWorkout));
     if (raw == null) return null;
     try {
       final s = WorkoutSession.fromJson(

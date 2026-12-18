@@ -39,6 +39,9 @@ class DiagnosticsLog {
   /// Called once when [maxBytes] is reached. The logger is already disabled.
   void Function()? onLimitReached;
 
+  /// Browsers have no file system: the log lives in memory for the session.
+  StringBuffer? _memory;
+
   IOSink? _sink;
   bool _enabled = false;
   bool _limitReached = false;
@@ -48,23 +51,17 @@ class DiagnosticsLog {
   /// True while new events are being written to the log.
   bool get isEnabled => _enabled;
 
-  /// File logging needs a platform file system. The web demo hides the UI.
-  bool get isSupported => !kIsWeb;
-
   /// Appends a session header to an existing log, or creates the log if needed.
   ///
   /// This is used on startup when logging was left enabled: the previous log is
   /// kept (unlike [startNewSession]), so a crash does not erase evidence. It
   /// returns false when logging is not supported or the file cannot be opened.
   Future<bool> init({required bool enabled}) async {
-    if (!isSupported) {
-      _enabled = false;
-      return false;
-    }
     if (!enabled) {
       await stop();
       return true;
     }
+    if (kIsWeb) return _startMemory();
     try {
       _enabled = false;
       await _closeSink();
@@ -83,7 +80,7 @@ class DiagnosticsLog {
   /// Starts a fresh log, replacing the previous one. Callers should warn the
   /// user before invoking this.
   Future<bool> startNewSession() async {
-    if (!isSupported) return false;
+    if (kIsWeb) return _startMemory();
     try {
       _enabled = false;
       await _closeSink();
@@ -100,6 +97,15 @@ class DiagnosticsLog {
     }
   }
 
+  Future<bool> _startMemory() async {
+    final header = await _buildHeader();
+    _memory = StringBuffer()..writeln(header);
+    _bytesWritten = header.length;
+    _limitReached = false;
+    _enabled = true;
+    return true;
+  }
+
   /// Stops logging while preserving the file for export or manual deletion.
   Future<void> stop() async {
     _enabled = false;
@@ -108,7 +114,7 @@ class DiagnosticsLog {
 
   /// Whether a diagnostic log file exists.
   Future<bool> hasLogFile() async {
-    if (!isSupported) return false;
+    if (kIsWeb) return _memory != null;
     try {
       final file = await _resolveFile();
       return await file.exists();
@@ -119,7 +125,7 @@ class DiagnosticsLog {
 
   /// Reads the complete log as UTF-8 text, flushing any pending writes first.
   Future<String?> readLogText() async {
-    if (!isSupported) return null;
+    if (kIsWeb) return _memory?.toString();
     await _writes;
     try {
       final file = await _resolveFile();
@@ -133,8 +139,11 @@ class DiagnosticsLog {
 
   /// Deletes the log and stops logging.
   Future<bool> deleteLog() async {
-    if (!isSupported) return false;
     await stop();
+    if (kIsWeb) {
+      _memory = null;
+      return true;
+    }
     try {
       final file = await _resolveFile();
       if (await file.exists()) await file.delete();
@@ -146,8 +155,19 @@ class DiagnosticsLog {
 
   /// Appends an event line. Cheap and safe to call while logging is disabled.
   void event(String tag, String message) {
+    // Build with --dart-define=TRACE=true to follow the events over adb.
+    if (const bool.fromEnvironment('TRACE')) debugPrint('[$tag] $message');
     if (!_enabled) return;
     final line = formatLine(DateTime.now(), tag, message);
+    if (kIsWeb) {
+      _memory?.writeln(line);
+      _bytesWritten += line.length + 1;
+      if (_bytesWritten > maxBytes) {
+        _enabled = false;
+        onLimitReached?.call();
+      }
+      return;
+    }
     _writes = _writes
         .then((_) async {
           if (!_enabled || _limitReached) return;

@@ -35,6 +35,20 @@ List<String> get monthShort => switch (l10n.localeName) {
     'nov',
     'dic',
   ],
+  'fr' => const [
+    'janv.',
+    'févr.',
+    'mars',
+    'avr.',
+    'mai',
+    'juin',
+    'juil.',
+    'août',
+    'sept.',
+    'oct.',
+    'nov.',
+    'déc.',
+  ],
   _ => const [
     'Jan',
     'Feb',
@@ -79,6 +93,20 @@ List<String> get monthLong => switch (l10n.localeName) {
     'noviembre',
     'diciembre',
   ],
+  'fr' => const [
+    'janvier',
+    'février',
+    'mars',
+    'avril',
+    'mai',
+    'juin',
+    'juillet',
+    'août',
+    'septembre',
+    'octobre',
+    'novembre',
+    'décembre',
+  ],
   _ => const [
     'January',
     'February',
@@ -97,6 +125,7 @@ List<String> get monthLong => switch (l10n.localeName) {
 List<String> get dayShort => switch (l10n.localeName) {
   'tr' => const ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'],
   'es' => const ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'],
+  'fr' => const ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'],
   _ => const ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
 };
 

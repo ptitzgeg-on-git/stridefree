@@ -25,8 +25,13 @@ void main() {
       addTearDown(() => applyLocale(const Locale('tr')));
 
       await tester.pumpWidget(
-        ChangeNotifierProvider.value(
-          value: settings,
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: settings),
+            ChangeNotifierProvider(
+              create: (_) => ProfileStore(settings, HistoryStore()),
+            ),
+          ],
           child: const MaterialApp(home: SettingsScreen()),
         ),
       );

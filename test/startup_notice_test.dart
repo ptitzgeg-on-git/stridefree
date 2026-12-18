@@ -24,6 +24,9 @@ void main() {
           ChangeNotifierProvider.value(value: devices),
           ChangeNotifierProvider.value(value: workout),
           ChangeNotifierProvider(create: (_) => ProgramStore()),
+          ChangeNotifierProvider(
+            create: (_) => ProfileStore(settings, history),
+          ),
         ],
         child: const StrideFreeApp(),
       ),

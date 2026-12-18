@@ -271,5 +271,13 @@
   "diagnosticLogDeleteMessage": "Günlük kalıcı olarak silinecek. Tanılama günlüğü çalışıyorsa o da durdurulacak.",
   "diagnosticLogDeleteSuccess": "Günlük silindi.",
   "diagnosticLogDeleteError": "Günlük silinemedi.",
-  "homeStreak": "{count} günlük seri"
+  "homeStreak": "{count} günlük seri",
+  "defaultProfileName": "Ben",
+  "whoIsTraining": "Kim antrenman yapıyor?",
+  "profileName": "Ad",
+  "deleteProfile": "Bu profili sil",
+  "deleteProfileBody": "Bu profilin geçmişi ve ayarları silinecek.",
+  "beltStoppedHelp": "Koşu bandı durdu: antrenman duraklatıldı. Bandı yeniden başlatın veya Devam et'e dokunun.",
+  "coolingDownHelp": "Hedefe ulaşıldı! Durmadan önce yavaşlanıyor.",
+  "gentleResumeHelp": "Yumuşak başlangıç, {speed} km/sa hıza çıkılıyor"
 }

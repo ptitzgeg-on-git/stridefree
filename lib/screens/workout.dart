@@ -169,6 +169,12 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               final wide = c.maxWidth > 700;
               final metrics = _Metrics(wc: wc, hr: hr, zone: zone);
               final controls = _Controls(wc: wc);
+              final board = _Board(
+                wc: wc,
+                paused: paused,
+                timeLeft: remainingTotal,
+                wide: wide,
+              );
               return ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 children: [
@@ -319,48 +325,35 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                         ],
                       ),
                     ),
-                  // ---- large gauges ----
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _Hero(
-                          label: paused ? l10n.paused : l10n.timeHero,
-                          value: fmtDuration(wc.elapsed),
-                          sub: remainingTotal != null
-                              ? l10n.timeLeft(
-                                  fmtDuration(remainingTotal.clamp(0, 99999)),
-                                )
-                              : null,
-                          color: paused ? cs.tertiary : null,
+                  if (wc.pausedByBelt ||
+                      wc.coolingDown ||
+                      (wc.rampGoal != null && !paused))
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: cs.secondaryContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        wc.pausedByBelt
+                            ? l10n.beltStoppedHelp
+                            : wc.coolingDown
+                            ? l10n.coolingDownHelp
+                            : l10n.gentleResumeHelp(
+                                wc.rampGoal!.toStringAsFixed(1),
+                              ),
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: cs.onSecondaryContainer,
                         ),
                       ),
-                      Expanded(
-                        child: _Hero(
-                          label: l10n.speedHero,
-                          value: wc.speed.toStringAsFixed(1),
-                          sub: l10n.speedTarget(
-                            wc.targetSpeed.toStringAsFixed(1),
-                          ),
-                          color: cs.primary,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  board,
                   const SizedBox(height: 12),
-                  if (wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: metrics),
-                        const SizedBox(width: 16),
-                        Expanded(child: controls),
-                      ],
-                    )
-                  else ...[
-                    metrics,
-                    const SizedBox(height: 16),
-                    controls,
-                  ],
+                  controls,
+                  const SizedBox(height: 16),
+                  metrics,
                 ],
               );
             },
@@ -429,11 +422,93 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 }
 
+/// Gym-style display: what you want to read at a glance while walking.
+class _Board extends StatelessWidget {
+  final WorkoutController wc;
+  final bool paused;
+  final int? timeLeft;
+
+  /// Phone lying on the console: speed beside the rest, so that all of it fits.
+  final bool wide;
+  const _Board({
+    required this.wc,
+    required this.paused,
+    this.timeLeft,
+    required this.wide,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    Widget row(Widget a, Widget b) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: a),
+        const SizedBox(width: 12),
+        Expanded(child: b),
+      ],
+    );
+    final speed = _Hero(
+      label: l10n.speedHero,
+      value: wc.speed.toStringAsFixed(1),
+      size: 130,
+      sub: l10n.speedTarget(wc.targetSpeed.toStringAsFixed(1)),
+      color: cs.primary,
+    );
+    final others = Column(
+      children: [
+        row(
+          _Hero(
+            label: l10n.steps.toUpperCase(),
+            value: fmtSteps(wc.steps.round(), estimated: wc.stepsEstimated),
+          ),
+          _Hero(
+            label: l10n.calories.toUpperCase(),
+            value: wc.kcal.toStringAsFixed(0),
+          ),
+        ),
+        const SizedBox(height: 12),
+        row(
+          _Hero(
+            label: paused ? l10n.paused : l10n.timeHero,
+            value: fmtDuration(wc.elapsed),
+            sub: timeLeft != null
+                ? l10n.timeLeft(fmtDuration(timeLeft!.clamp(0, 99999)))
+                : null,
+            color: paused ? cs.tertiary : null,
+          ),
+          _Hero(
+            label: '${l10n.distance.toUpperCase()} km',
+            value: (wc.distanceM / 1000).toStringAsFixed(2),
+          ),
+        ),
+      ],
+    );
+    if (wide) {
+      return Row(
+        children: [
+          Expanded(flex: 2, child: speed),
+          const SizedBox(width: 16),
+          Expanded(flex: 3, child: others),
+        ],
+      );
+    }
+    return Column(children: [speed, const SizedBox(height: 12), others]);
+  }
+}
+
 class _Hero extends StatelessWidget {
   final String label, value;
   final String? sub;
   final Color? color;
-  const _Hero({required this.label, required this.value, this.sub, this.color});
+  final double size;
+  const _Hero({
+    required this.label,
+    required this.value,
+    this.sub,
+    this.color,
+    this.size = 58,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -444,17 +519,18 @@ class _Hero extends StatelessWidget {
           label,
           style: TextStyle(
             letterSpacing: 1.5,
-            fontSize: 12,
+            fontSize: 14,
             fontWeight: FontWeight.w700,
             color: color ?? cs.onSurfaceVariant,
           ),
         ),
         FittedBox(
+          fit: BoxFit.scaleDown,
           child: Text(
             value,
             style: TextStyle(
-              fontSize: 64,
-              height: 1.1,
+              fontSize: size,
+              height: 1.05,
               fontWeight: FontWeight.w800,
               color: color,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -476,36 +552,22 @@ class _Metrics extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final inclined =
+        (wc.dev.treadmill?.supportsIncline ?? false) || wc.incline != 0;
     final tiles = [
-      MetricTile(
-        label: l10n.distance,
-        value: (wc.distanceM / 1000).toStringAsFixed(2),
-        unit: 'km',
-        icon: Icons.straighten,
-      ),
-      MetricTile(
-        label: l10n.calories,
-        value: wc.kcal.toStringAsFixed(0),
-        unit: 'kcal',
-        icon: Icons.local_fire_department,
-      ),
-      MetricTile(
-        label: l10n.steps,
-        value: fmtSteps(wc.steps.round(), estimated: wc.stepsEstimated),
-        icon: Icons.directions_walk,
-      ),
       MetricTile(
         label: l10n.pace,
         value: fmtPace(wc.paceMinPerKm),
         unit: '/km',
         icon: Icons.speed,
       ),
-      MetricTile(
-        label: l10n.inclineLabel,
-        value: wc.incline.toStringAsFixed(1),
-        unit: '%',
-        icon: Icons.terrain,
-      ),
+      if (inclined)
+        MetricTile(
+          label: l10n.inclineLabel,
+          value: wc.incline.toStringAsFixed(1),
+          unit: '%',
+          icon: Icons.terrain,
+        ),
       MetricTile(
         label: zone > 0 ? l10n.hrZone(zoneNames[zone]) : l10n.heartRate,
         value: hr?.toString() ?? '--',
@@ -513,12 +575,13 @@ class _Metrics extends StatelessWidget {
         icon: Icons.favorite,
         color: zone > 0 ? zoneColors[zone] : null,
       ),
-      MetricTile(
-        label: l10n.elevation,
-        value: wc.elevationM.toStringAsFixed(0),
-        unit: 'm',
-        icon: Icons.landscape,
-      ),
+      if (inclined)
+        MetricTile(
+          label: l10n.elevation,
+          value: wc.elevationM.toStringAsFixed(0),
+          unit: 'm',
+          icon: Icons.landscape,
+        ),
     ];
     return GridView(
       gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
@@ -557,11 +620,12 @@ class _Controls extends StatelessWidget {
           runSpacing: 6,
           alignment: WrapAlignment.center,
           children: [
-            for (final s in [3.0, 5.0, 6.5, 8.0, 10.0, 12.0])
-              ActionChip(
-                label: Text(s.toStringAsFixed(s % 1 == 0 ? 0 : 1)),
-                onPressed: () => wc.setSpeed(s),
-              ),
+            for (final v in [3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0])
+              if (v <= (t?.maxSpeed ?? 99) && v <= s.speedLimit)
+                ActionChip(
+                  label: Text(v.toStringAsFixed(0)),
+                  onPressed: () => wc.setSpeed(v),
+                ),
           ],
         ),
         if (s.manualInclineEnabled) ...[

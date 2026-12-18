@@ -13,6 +13,7 @@ class GatedTreadmill extends Treadmill {
   final bool detectStart;
   final speeds = <double>[];
   final started = Completer<void>();
+  final feed = StreamController<TreadmillData>.broadcast();
   bool startCalled = false;
 
   @override
@@ -20,7 +21,7 @@ class GatedTreadmill extends Treadmill {
   @override
   bool get supportsStartDetection => detectStart;
   @override
-  Stream<TreadmillData> get data => const Stream.empty();
+  Stream<TreadmillData> get data => feed.stream;
   @override
   Stream<bool> get connection => const Stream.empty();
 
@@ -79,6 +80,54 @@ void main() {
       expect(wc.elapsed, 0);
     },
   );
+
+  test(
+    'a treadmill whose counters stay at 0 does not stay stuck on starting',
+    () async {
+      final t = GatedTreadmill();
+      await setUpController(t);
+      wc.startTimeout = const Duration(milliseconds: 50);
+
+      await wc.begin();
+      expect(wc.state, RunState.starting);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+
+      expect(wc.state, RunState.running);
+      expect(t.speeds, [3.0]);
+      await wc.setSpeed(4.5);
+      expect(t.speeds.last, 4.5);
+    },
+  );
+
+  test('cancelling while starting does not start the workout later', () async {
+    final t = GatedTreadmill();
+    await setUpController(t);
+    wc.startTimeout = const Duration(milliseconds: 50);
+
+    await wc.begin();
+    wc.finish();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+
+    expect(wc.state, RunState.idle);
+    expect(t.speeds, isEmpty);
+  });
+
+  test('a cancelled start does not cut the next start short', () async {
+    final t = GatedTreadmill();
+    await setUpController(t);
+    wc.startTimeout = const Duration(milliseconds: 200);
+
+    await wc.begin();
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    wc.finish();
+    await wc.begin();
+    await Future<void>.delayed(const Duration(milliseconds: 130));
+    expect(wc.state, RunState.starting);
+
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(wc.state, RunState.running);
+    expect(t.speeds, [3.0]);
+  });
 
   test(
     'treadmills without start detection keep the old immediate start',

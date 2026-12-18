@@ -20,6 +20,8 @@ final treadmillDataChar = Guid('2ACD');
 final controlPointChar = Guid('2AD9');
 final speedRangeChar = Guid('2AD4');
 final inclineRangeChar = Guid('2AD5');
+final trainingStatusChar = Guid('2AD3');
+final machineStatusChar = Guid('2ADA');
 final hrService = Guid('180D');
 final hrMeasurementChar = Guid('2A37');
 
@@ -92,7 +94,7 @@ TreadmillData parseTreadmillData(List<int> bytes) {
   bool f(int bit) => (flags & (1 << bit)) != 0;
 
   double? speed, incline;
-  int? dist, kcal, hr, elapsed;
+  int? dist, kcal, hr, elapsed, steps;
   try {
     if (!f(0) && r.has(2)) speed = r.u16() / 100.0; // bit0=0 → speed present
     if (f(1) && r.has(2)) r.u16(); // average speed
@@ -115,6 +117,13 @@ TreadmillData parseTreadmillData(List<int> bytes) {
     if (f(8) && r.has(1)) hr = r.u8();
     if (f(9) && r.has(1)) r.u8(); // MET
     if (f(10) && r.has(2)) elapsed = r.u16();
+    if (f(11) && r.has(2)) r.u16(); // remaining time
+    if (f(12) && r.has(4)) {
+      r.u16(); // force on belt
+      r.u16(); // power
+    }
+    // Step count (24-bit), sent by walking treadmills such as Mobvoi.
+    if (f(13) && r.has(3)) steps = r.u24();
   } catch (_) {
     // Short / non-standard packets: continue with what was parsed
   }
@@ -125,6 +134,7 @@ TreadmillData parseTreadmillData(List<int> bytes) {
     kcal: (kcal != null && kcal != 0xFFFF) ? kcal : null,
     heartRate: (hr != null && hr > 0) ? hr : null,
     elapsedS: elapsed,
+    steps: steps,
   );
 }
 
@@ -462,6 +472,8 @@ class FtmsTreadmill extends Treadmill {
         if (r.has(4)) {
           minIncline = r.s16() / 10;
           maxIncline = r.s16() / 10;
+          // Some treadmills expose the range as 0..0: no motorized incline.
+          supportsIncline = maxIncline > minIncline;
         }
         DiagnosticsLog.instance.event(
           'FTMS',
@@ -469,6 +481,27 @@ class FtmsTreadmill extends Treadmill {
         );
       } catch (e) {
         DiagnosticsLog.instance.event('FTMS', 'Incline range read failed: $e');
+      }
+    }
+
+    // Only logged for now: they tell what happened on the treadmill's console.
+    for (final (c, label) in [
+      (find(machineStatusChar), 'machine status'),
+      (find(trainingStatusChar), 'training status'),
+    ]) {
+      if (c == null) continue;
+      try {
+        _subs.add(
+          c.onValueReceived.listen(
+            (v) => DiagnosticsLog.instance.event(
+              'FTMS',
+              'RX $label ${hexBytes(v)}',
+            ),
+          ),
+        );
+        await c.setNotifyValue(true);
+      } catch (e) {
+        DiagnosticsLog.instance.event('FTMS', '$label unavailable: $e');
       }
     }
 
@@ -491,8 +524,17 @@ class FtmsTreadmill extends Treadmill {
         );
         debugPrint('FTMS control point bildirimi açılamadı: $e');
       }
+      // The standard asks for "write with response", but some treadmills (e.g.
+      // Mobvoi) only offer "write without response". Android rejects the wrong
+      // kind, and every command would be lost.
+      final noResponse =
+          !cp.properties.write && cp.properties.writeWithoutResponse;
+      DiagnosticsLog.instance.event(
+        'FTMS',
+        'Control point write mode: ${noResponse ? 'without' : 'with'} response',
+      );
       _ctl = FtmsControl(
-        (b) => cp.write(b, withoutResponse: false),
+        (b) => cp.write(b, withoutResponse: noResponse),
         ind.stream,
       );
       await _ctl!.init(); // Request Control

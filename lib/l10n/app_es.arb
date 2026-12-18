@@ -271,5 +271,13 @@
   "diagnosticLogDeleteMessage": "El registro se eliminará de forma permanente. Si el registro de diagnóstico está activo, también se detendrá.",
   "diagnosticLogDeleteSuccess": "Registro borrado.",
   "diagnosticLogDeleteError": "No se pudo borrar el registro.",
-  "homeStreak": "{count, plural, one{Racha de {count} día} other{Racha de {count} días}}"
+  "homeStreak": "{count, plural, one{Racha de {count} día} other{Racha de {count} días}}",
+  "defaultProfileName": "Yo",
+  "whoIsTraining": "¿Quién entrena?",
+  "profileName": "Nombre",
+  "deleteProfile": "Eliminar este perfil",
+  "deleteProfileBody": "Se borrarán el historial y los ajustes de este perfil.",
+  "beltStoppedHelp": "Cinta parada: entrenamiento en pausa. Vuelve a arrancarla o toca Reanudar.",
+  "coolingDownHelp": "¡Objetivo alcanzado! Frenando suavemente antes de parar.",
+  "gentleResumeHelp": "Reinicio suave, subiendo hasta {speed} km/h"
 }
