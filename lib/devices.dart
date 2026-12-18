@@ -496,14 +496,12 @@ class FtmsTreadmill extends Treadmill {
       if (c == null) continue;
       try {
         _subs.add(
-          c.onValueReceived.listen(
-            (v) {
-              DiagnosticsLog.instance.event('FTMS', 'RX $label ${hexBytes(v)}');
-              if (c.uuid == machineStatusChar && v.isNotEmpty && v[0] == 0x04) {
-                _started();
-              }
-            },
-          ),
+          c.onValueReceived.listen((v) {
+            DiagnosticsLog.instance.event('FTMS', 'RX $label ${hexBytes(v)}');
+            if (c.uuid == machineStatusChar && v.isNotEmpty && v[0] == 0x04) {
+              _started();
+            }
+          }),
         );
         await c.setNotifyValue(true);
       } catch (e) {

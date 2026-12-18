@@ -2,20 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'coach_voice.dart';
 import 'diagnostics.dart';
 import 'health.dart';
 import 'l10n.dart';
 import 'models.dart';
+import 'screens/coach.dart';
 import 'screens/history.dart';
 import 'screens/home.dart';
 import 'screens/programs.dart';
 import 'screens/settings.dart';
 import 'state.dart';
 import 'sync.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   prefs = await SharedPreferences.getInstance();
+  await CoachVoice.load();
 
   final settings = SettingsStore()..applyLanguage();
   DiagnosticsLog.instance.onLimitReached = () {
@@ -116,14 +120,7 @@ class _StrideFreeAppState extends State<StrideFreeApp>
     final locale = context.select<SettingsStore, Locale?>(
       (s) => s.localeOverride,
     );
-    ThemeData theme(Brightness b) => ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFFB6F35C),
-        brightness: b,
-      ),
-      cardTheme: const CardThemeData(margin: EdgeInsets.symmetric(vertical: 4)),
-    );
+    final theme = context.select<SettingsStore, String>((s) => s.theme);
     return MaterialApp(
       key: ValueKey(lang),
       scaffoldMessengerKey: _messengerKey,
@@ -132,9 +129,9 @@ class _StrideFreeAppState extends State<StrideFreeApp>
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       debugShowCheckedModeBanner: false,
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
-      themeMode: ThemeMode.dark,
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
+      themeMode: ThemeMode.values.asNameMap()[theme] ?? ThemeMode.light,
       home: const RootNav(),
     );
   }
@@ -147,9 +144,6 @@ class RootNav extends StatefulWidget {
 }
 
 class _RootNavState extends State<RootNav> {
-  // The tree is rebuilt on language change; static so the selected tab is kept.
-  static int index = 0;
-
   @override
   void initState() {
     super.initState();
@@ -189,14 +183,16 @@ class _RootNavState extends State<RootNav> {
 
   static const pages = [
     HomeScreen(),
+    CoachScreen(),
     ProgramsScreen(),
     HistoryScreen(),
     SettingsScreen(),
   ];
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: currentTab,
+    builder: (context, index, _) => Scaffold(
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
@@ -205,11 +201,15 @@ class _RootNavState extends State<RootNav> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,
-        onDestinationSelected: (i) => setState(() => index = i),
+        onDestinationSelected: (i) => currentTab.value = i,
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.directions_run),
             label: l10n.run,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.emoji_events_outlined),
+            label: l10n.tabCoach,
           ),
           NavigationDestination(
             icon: const Icon(Icons.view_timeline),
@@ -225,6 +225,6 @@ class _RootNavState extends State<RootNav> {
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
 }

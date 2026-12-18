@@ -28,6 +28,26 @@ class SettingsScreen extends StatelessWidget {
           _Section(l10n.language, [
             _LanguageTile(current: s.language, onChanged: s.setLanguage),
           ]),
+          _Section(l10n.appearance, [
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(
+                  value: 'light',
+                  icon: const Icon(Icons.light_mode_outlined),
+                  label: Text(l10n.themeLight),
+                ),
+                ButtonSegment(
+                  value: 'dark',
+                  icon: const Icon(Icons.dark_mode_outlined),
+                  label: Text(l10n.themeDark),
+                ),
+                ButtonSegment(value: 'system', label: Text(l10n.themeSystem)),
+              ],
+              showSelectedIcon: false,
+              selected: {s.theme},
+              onSelectionChanged: (v) => s.setTheme(v.first),
+            ),
+          ]),
           _Section(l10n.profile, [
             const ProfilePicker(),
             _Row(
@@ -164,6 +184,13 @@ class SettingsScreen extends StatelessWidget {
               subtitle: Text(l10n.programBeepsHelp),
               value: s.beeps,
               onChanged: s.setBeeps,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.coachVoice),
+              subtitle: Text(l10n.coachVoiceHelp),
+              value: s.coachVoice,
+              onChanged: s.setCoachVoice,
             ),
           ]),
           _Section(l10n.heartRateZones, [

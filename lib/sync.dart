@@ -225,8 +225,8 @@ class SyncStore extends ChangeNotifier {
   }
 
   Future<void> sync() async {
-    if (busy())
-      return; // the end of the workout changes the history: synced then
+    // The end of the workout changes the history: synced then.
+    if (busy()) return;
     if (running) {
       _again = true;
       return;
@@ -303,6 +303,13 @@ class SyncStore extends ChangeNotifier {
         'speedStep': prefs.getDouble(key('speedStep')) ?? 0.5,
         'weeklyGoal': prefs.getDouble(key('weeklyGoal')) ?? 20.0,
         'favorites': prefs.getStringList(key('favorites')) ?? const <String>[],
+        'coach': {
+          'goal': prefs.getString(key('coachGoal')) ?? '',
+          'days': prefs.getInt(key('coachDays')) ?? 3,
+          'level': prefs.getInt(key('coachLevel')) ?? 0,
+          'pace': prefs.getDouble(key('coachPace')) ?? 0.0,
+          'since': prefs.getInt(key('coachSince')) ?? 0,
+        },
       },
       'deleted': [...?prefs.getStringList(key('deleted'))]..sort(),
       'sessions': jsonDecode(prefs.getString(key('history')) ?? '[]') as List,
@@ -327,6 +334,9 @@ class SyncStore extends ChangeNotifier {
       prefs.setInt(key('age'), (me['age'] as num).toInt());
       if (me['favorites'] case final List<dynamic> f) {
         prefs.setStringList(key('favorites'), f.cast<String>());
+      }
+      if (me['coach'] case final Map<dynamic, dynamic> c) {
+        storeCoach(prefs, key, c);
       }
       prefs.setStringList(
         key('deleted'),

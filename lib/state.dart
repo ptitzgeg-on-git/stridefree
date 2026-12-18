@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'background.dart';
+import 'coach_voice.dart';
 import 'cue.dart';
 import 'diagnostics.dart';
 import 'devices.dart';
@@ -28,6 +29,19 @@ String _mine(String key) => profileKey(prefs.getString('profile') ?? '', key);
 int _nowMs() => DateTime.now().millisecondsSinceEpoch;
 
 // ---------------------------------------------------------------------------
+/// Writes a coach plan received from a backup or from the sync server.
+void storeCoach(
+  SharedPreferences prefs,
+  String Function(String) key,
+  Map<dynamic, dynamic> c,
+) {
+  prefs.setString(key('coachGoal'), c['goal'] as String? ?? '');
+  prefs.setInt(key('coachDays'), (c['days'] as num?)?.toInt() ?? 3);
+  prefs.setInt(key('coachLevel'), (c['level'] as num?)?.toInt() ?? 0);
+  prefs.setDouble(key('coachPace'), (c['pace'] as num?)?.toDouble() ?? 0);
+  prefs.setInt(key('coachSince'), (c['since'] as num?)?.toInt() ?? 0);
+}
+
 class SettingsStore extends ChangeNotifier {
   late double weightKg, heightCm;
 
@@ -43,6 +57,11 @@ class SettingsStore extends ChangeNotifier {
     speedStep = prefs.getDouble(_mine('speedStep')) ?? 0.5;
     weeklyGoalKm = prefs.getDouble(_mine('weeklyGoal')) ?? 20;
     favorites = prefs.getStringList(_mine('favorites')) ?? const [];
+    coachGoal = prefs.getString(_mine('coachGoal')) ?? '';
+    coachDays = (prefs.getInt(_mine('coachDays')) ?? 3).clamp(2, 5);
+    coachLevel = (prefs.getInt(_mine('coachLevel')) ?? 0).clamp(0, 2);
+    coachPace = prefs.getDouble(_mine('coachPace')) ?? 0;
+    coachSince = prefs.getInt(_mine('coachSince')) ?? 0;
   }
 
   /// Another profile was selected.
@@ -60,6 +79,23 @@ class SettingsStore extends ChangeNotifier {
 
   void setBeeps(bool v) {
     prefs.setBool('beeps', beeps = v);
+    notifyListeners();
+  }
+
+  /// The coach speaks French only: on by default for those who read it.
+  bool get coachVoice => _coachVoice ?? l10n.localeName.startsWith('fr');
+  bool? _coachVoice = prefs.getBool('coachVoice');
+
+  void setCoachVoice(bool v) {
+    prefs.setBool('coachVoice', _coachVoice = v);
+    notifyListeners();
+  }
+
+  /// 'light', 'dark' or 'system'.
+  String theme = prefs.getString('theme') ?? 'light';
+
+  void setTheme(String v) {
+    prefs.setString('theme', theme = v);
     notifyListeners();
   }
 
@@ -81,6 +117,35 @@ class SettingsStore extends ChangeNotifier {
       if (!favorites.contains(id)) id,
     ];
     prefs.setStringList(_mine('favorites'), favorites);
+    prefs.setInt(_mine('updated'), _nowMs());
+    notifyListeners();
+  }
+
+  /// The coach's plan (see coach.dart): goal name ('' = no plan), sessions a
+  /// week, level 0 to 2, km/h added to the efforts, start of the plan (ms).
+  late String coachGoal;
+  late int coachDays, coachLevel, coachSince;
+  late double coachPace;
+
+  /// Choosing another goal, or [restart], starts the plan over.
+  void setCoach({
+    String? goal,
+    int? days,
+    int? level,
+    double? pace,
+    bool restart = false,
+  }) {
+    if (restart || (goal != null && goal != coachGoal)) {
+      prefs.setInt(_mine('coachSince'), coachSince = _nowMs());
+      prefs.setDouble(_mine('coachPace'), coachPace = 0);
+    }
+    if (goal != null) prefs.setString(_mine('coachGoal'), coachGoal = goal);
+    if (days != null) prefs.setInt(_mine('coachDays'), coachDays = days);
+    if (level != null) prefs.setInt(_mine('coachLevel'), coachLevel = level);
+    if (pace != null) {
+      coachPace = pace.clamp(-1.0, 2.0);
+      prefs.setDouble(_mine('coachPace'), coachPace);
+    }
     prefs.setInt(_mine('updated'), _nowMs());
     notifyListeners();
   }
@@ -161,6 +226,13 @@ class SettingsStore extends ChangeNotifier {
     'speedStep': speedStep,
     'weeklyGoal': weeklyGoalKm,
     'favorites': favorites,
+    'coach': {
+      'goal': coachGoal,
+      'days': coachDays,
+      'level': coachLevel,
+      'pace': coachPace,
+      'since': coachSince,
+    },
     'manIncEnabled': manualInclineEnabled,
     'manIncPct': manualInclinePct,
   };
@@ -172,6 +244,10 @@ class SettingsStore extends ChangeNotifier {
     if (j['favorites'] case final List<dynamic> f) {
       favorites = f.cast<String>().toList();
       prefs.setStringList(_mine('favorites'), favorites);
+    }
+    if (j['coach'] case final Map<dynamic, dynamic> c) {
+      storeCoach(prefs, _mine, c);
+      _loadMine();
     }
     setManualIncline(enabled: j['manIncEnabled'] as bool?, pct: d('manIncPct'));
     update(
@@ -709,6 +785,9 @@ class WorkoutController extends ChangeNotifier {
     );
   }
 
+  /// Speaks during the workout.
+  late final CoachVoice voice = CoachVoice(this);
+
   RunState state = RunState.idle;
   int countdown = 0;
   WorkoutProgram? program;
@@ -751,6 +830,7 @@ class WorkoutController extends ChangeNotifier {
   /// Clock, replaceable in tests.
   @visibleForTesting
   DateTime Function() clock = DateTime.now;
+  DateTime get time => clock();
 
   /// Paused because the belt was stopped from the treadmill itself.
   bool pausedByBelt = false;
@@ -972,6 +1052,7 @@ class WorkoutController extends ChangeNotifier {
       _lastTick = _startTime;
       state = RunState.running;
       WorkoutBackground.start(title, l10n.workoutStarted);
+      voice.start();
       await t.start();
       await _applyInitialTarget(t);
       _armKick(coasting: true);
@@ -1011,6 +1092,7 @@ class WorkoutController extends ChangeNotifier {
     _runningSince = now;
     _lastTick = now;
     state = RunState.running;
+    voice.start();
     await _applyInitialTarget(t);
     if (state != RunState.running) return;
     _armKick(coasting: true);
@@ -1198,9 +1280,11 @@ class WorkoutController extends ChangeNotifier {
         return;
       }
       final changed = idx != segmentIndex;
+      final before = currentSegment;
       if (changed) _applySegment(idx);
       if (changed && idx > 0) {
         if (settings.beeps) beep(long: true);
+        voice.segmentChanged(before);
       } else if (segmentRemaining <= 3) {
         HapticFeedback.mediumImpact();
         if (settings.beeps) beep();
@@ -1217,6 +1301,7 @@ class WorkoutController extends ChangeNotifier {
         return;
       }
     }
+    voice.tick();
     notifyListeners();
   }
 
@@ -1327,6 +1412,7 @@ class WorkoutController extends ChangeNotifier {
     final s = currentSegment;
     if (s != null && s.speed > 0) {
       _effort = (targetSpeed / s.speed).clamp(0.3, 1.0);
+      if (_effort < 0.95) voice.slowedDown();
     }
   }
 
@@ -1377,6 +1463,7 @@ class WorkoutController extends ChangeNotifier {
     _rampGoal = null;
     _autosave();
     HapticFeedback.heavyImpact();
+    voice.paused();
     notifyListeners();
   }
 
@@ -1392,6 +1479,7 @@ class WorkoutController extends ChangeNotifier {
     targetSpeed = double.parse(speed.toStringAsFixed(1));
     state = RunState.running;
     _resumeClock();
+    voice.resumed();
   }
 
   /// Climbs back after a pause, or slows down at the end, one step at a time.
@@ -1429,6 +1517,7 @@ class WorkoutController extends ChangeNotifier {
     _kickUntil = null;
     _rampGoal = null;
     HapticFeedback.heavyImpact();
+    voice.coolingDown();
     _command(_slower(speed < targetSpeed ? speed : targetSpeed));
   }
 
@@ -1531,6 +1620,7 @@ class WorkoutController extends ChangeNotifier {
       _pauseClock();
       state = RunState.paused;
       _autosave();
+      voice.paused();
       notifyListeners();
       await t?.pause();
       return true;
@@ -1551,6 +1641,7 @@ class WorkoutController extends ChangeNotifier {
       _rampGoal = goal > targetSpeed ? goal : null;
       _watchFrom = clock().add(_beltGrace);
       _armKick(coasting: true);
+      voice.resumed();
       notifyListeners();
       await t.start();
       if (state != RunState.running) return true;
@@ -1578,6 +1669,10 @@ class WorkoutController extends ChangeNotifier {
       stepsEstimated: stepsEstimated,
       speedSamples: List.of(speedSamples),
       hrSamples: List.of(hrSamples),
+      // Stopping a little early still counts, giving up at the start does not.
+      programId: program != null && elapsed >= program!.totalSec * 0.7
+          ? program!.id
+          : null,
     );
   }
 
@@ -1608,6 +1703,7 @@ class WorkoutController extends ChangeNotifier {
       if (s != null) history.add(s);
     }
     _clearAutosave();
+    voice.finished(s);
     lastFinished = s;
     state = RunState.idle;
     targetSpeed = 0;

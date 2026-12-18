@@ -204,7 +204,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       child: Scaffold(
         appBar: AppBar(
           toolbarHeight: wide ? 40 : null,
-          title: Text(wc.title),
+          title: _Title(title: wc.title, coach: wc.voice.line),
           leading: IconButton(
             icon: const Icon(Icons.close),
             onPressed: () => _confirmStop(context),
@@ -398,6 +398,45 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 }
 
+/// The name of the workout, or what the coach is saying: in the bar, so that
+/// nothing moves below while walking.
+class _Title extends StatelessWidget {
+  final String title;
+  final String? coach;
+  const _Title({required this.title, this.coach});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      layoutBuilder: (child, others) =>
+          Stack(alignment: Alignment.centerLeft, children: [...others, ?child]),
+      child: coach == null
+          ? Text(title, key: const ValueKey(''))
+          : Container(
+              key: ValueKey(coach),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              decoration: BoxDecoration(
+                color: cs.primaryContainer,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                coach!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.2,
+                  fontWeight: FontWeight.w700,
+                  color: cs.onPrimaryContainer,
+                ),
+              ),
+            ),
+    );
+  }
+}
+
 /// Gym-style display: what you want to read at a glance while walking.
 class _Board extends StatelessWidget {
   final WorkoutController wc;
@@ -429,7 +468,7 @@ class _Board extends StatelessWidget {
       value: wc.speed.toStringAsFixed(1),
       size: wide && wc.program != null ? 104 : 130,
       sub: l10n.speedTarget(wc.targetSpeed.toStringAsFixed(1)),
-      color: speedColor(wc.speed),
+      color: speedInk(context, wc.speed),
     );
     final others = Column(
       children: [
@@ -584,7 +623,7 @@ class _SpeedBar extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final s = context.watch<SettingsStore>();
     final most = wc.dev.treadmill?.maxSpeed ?? 99;
-    final color = speedColor(wc.speed);
+    final color = speedInk(context, wc.speed);
 
     Widget button(IconData icon, String tip, int dir) => SizedBox(
       width: wide ? 72 : 84,
@@ -671,7 +710,7 @@ class _SpeedBar extends StatelessWidget {
             style: TextButton.styleFrom(
               padding: EdgeInsets.zero,
               backgroundColor: speedColor(v).withValues(alpha: on ? 1 : 0.16),
-              foregroundColor: on ? onSpeedColor : speedColor(v),
+              foregroundColor: on ? onSpeedColor : speedInk(context, v),
             ),
             onPressed: () => wc.setSpeed(v),
             child: Text(

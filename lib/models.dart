@@ -65,12 +65,16 @@ class WorkoutProgram {
   List<Segment> segments;
   final bool builtIn;
 
+  /// Kind of session, announced by the coach's voice (a CoachKind name).
+  final String? theme;
+
   WorkoutProgram({
     required this.id,
     required this.name,
     this.description = '',
     required this.segments,
     this.builtIn = false,
+    this.theme,
   });
 
   int get totalSec => segments.fold(0, (a, s) => a + s.durationSec);
@@ -84,6 +88,7 @@ class WorkoutProgram {
     'name': name,
     'desc': description,
     'segments': segments.map((s) => s.toJson()).toList(),
+    if (theme != null) 'theme': theme,
   };
 
   factory WorkoutProgram.fromJson(Map<String, dynamic> j) => WorkoutProgram(
@@ -93,6 +98,7 @@ class WorkoutProgram {
     segments: (j['segments'] as List)
         .map((e) => Segment.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList(),
+    theme: j['theme'] as String?,
   );
 }
 
@@ -135,6 +141,9 @@ class WorkoutSession {
   final String?
   source; // source if imported: 'Strava', 'Apple Health', 'TCX'...
 
+  /// The program, once enough of it was done to count as completed.
+  final String? programId;
+
   WorkoutSession({
     required this.id,
     required this.start,
@@ -151,6 +160,7 @@ class WorkoutSession {
     this.speedSamples = const [],
     this.hrSamples = const [],
     this.source,
+    this.programId,
   });
 
   double get avgSpeed =>
@@ -176,6 +186,7 @@ class WorkoutSession {
     'ss': speedSamples,
     'hs': hrSamples,
     if (source != null) 'src': source,
+    if (programId != null) 'pid': programId,
   };
 
   factory WorkoutSession.fromJson(Map<String, dynamic> j) => WorkoutSession(
@@ -198,6 +209,7 @@ class WorkoutSession {
         .map((e) => (e as num).toInt())
         .toList(),
     source: j['src'] as String?,
+    programId: j['pid'] as String?,
   );
 }
 
@@ -258,6 +270,7 @@ List<Segment> _intervals(
 List<WorkoutProgram> get builtInPrograms => [
   WorkoutProgram(
     id: 'b_walk',
+    theme: 'walk',
     name: l10n.briskWalk,
     description: l10n.briskWalkDescription,
     builtIn: true,
@@ -271,6 +284,7 @@ List<WorkoutProgram> get builtInPrograms => [
   ),
   WorkoutProgram(
     id: 'b_hiit',
+    theme: 'intervals',
     name: 'HIIT 20',
     description: l10n.hiitDescription,
     builtIn: true,
@@ -282,6 +296,7 @@ List<WorkoutProgram> get builtInPrograms => [
   ),
   WorkoutProgram(
     id: 'b_hill',
+    theme: 'walk',
     name: l10n.hillClimb,
     description: l10n.hillClimbDescription,
     builtIn: true,
@@ -298,6 +313,7 @@ List<WorkoutProgram> get builtInPrograms => [
   ),
   WorkoutProgram(
     id: 'b_12330',
+    theme: 'walk',
     name: l10n.incline30,
     description: l10n.incline30Description,
     builtIn: true,
@@ -309,6 +325,7 @@ List<WorkoutProgram> get builtInPrograms => [
   ),
   WorkoutProgram(
     id: 'b_c25k',
+    theme: 'alternate',
     name: l10n.program5kPrepWeek1,
     description: l10n.program5kDescription,
     builtIn: true,
@@ -320,6 +337,7 @@ List<WorkoutProgram> get builtInPrograms => [
   ),
   WorkoutProgram(
     id: 'b_pyramid',
+    theme: 'intervals',
     name: l10n.pyramidRun,
     description: l10n.pyramidDescription,
     builtIn: true,
@@ -332,6 +350,7 @@ List<WorkoutProgram> get builtInPrograms => [
   ),
   WorkoutProgram(
     id: 'b_fatburn',
+    theme: 'walk',
     name: l10n.fatBurnZone,
     description: l10n.fatBurnZoneDescription,
     builtIn: true,

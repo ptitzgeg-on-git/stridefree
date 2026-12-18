@@ -56,6 +56,7 @@ void main() {
       expect(find.text('Español'), findsOneWidget);
       expect(find.text('Diagnóstico'), findsOneWidget);
       expect(find.text('Registro de diagnóstico'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Acerca de'), 200);
       expect(find.text('Acerca de'), findsOneWidget);
     },
   );

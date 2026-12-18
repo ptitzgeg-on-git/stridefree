@@ -17,19 +17,37 @@ const _speedScale = [
   (12.0, Color(0xFFFF5E6C)),
 ];
 
+/// The same scale, dark enough to be read on white.
+const _inkScale = [
+  (2.0, Color(0xFF1F6FC4)),
+  (4.5, Color(0xFF00796B)),
+  (6.0, Color(0xFF3D7D00)),
+  (8.0, Color(0xFF9A6700)),
+  (10.0, Color(0xFFC44500)),
+  (12.0, Color(0xFFC91F37)),
+];
+
 /// Dark text on the bright colours above.
 const onSpeedColor = Color(0xFF10150E);
 
 /// Blue for a stroll, green for a brisk walk, then yellow to red when running.
-Color speedColor(double kmh) {
-  for (var i = 1; i < _speedScale.length; i++) {
-    final (from, a) = _speedScale[i - 1];
-    final (to, b) = _speedScale[i];
+Color speedColor(double kmh) => _on(_speedScale, kmh);
+
+/// [speedColor] for text and icons drawn on the background of the app.
+Color speedInk(BuildContext context, double kmh) =>
+    Theme.of(context).brightness == Brightness.light
+    ? _on(_inkScale, kmh)
+    : speedColor(kmh);
+
+Color _on(List<(double, Color)> scale, double kmh) {
+  for (var i = 1; i < scale.length; i++) {
+    final (from, a) = scale[i - 1];
+    final (to, b) = scale[i];
     if (kmh <= to) {
       return Color.lerp(a, b, ((kmh - from) / (to - from)).clamp(0.0, 1.0))!;
     }
   }
-  return _speedScale.last.$2;
+  return scale.last.$2;
 }
 
 /// "8 × (0:30 at 8, 1:30 at 5.5)" instead of 16 lines.
@@ -83,7 +101,7 @@ class ProgramSteps extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
-                  color: speedColor(v),
+                  color: speedInk(context, v),
                 ),
               ),
               TextSpan(
@@ -185,7 +203,7 @@ class PhasePanel extends StatelessWidget {
           fontSize: alert ? 72 : 56,
           height: 1,
           fontWeight: FontWeight.w900,
-          color: alert ? ink : color,
+          color: alert ? ink : speedInk(context, now),
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
@@ -214,7 +232,7 @@ class PhasePanel extends StatelessWidget {
                     ? Icons.trending_down_rounded
                     : Icons.trending_flat_rounded,
                 size: 34,
-                color: alert ? ink : speedColor(then),
+                color: alert ? ink : speedInk(context, then),
               ),
               const SizedBox(width: 6),
               Text(
@@ -223,7 +241,7 @@ class PhasePanel extends StatelessWidget {
                   fontSize: 40,
                   height: 1.05,
                   fontWeight: FontWeight.w900,
-                  color: alert ? ink : speedColor(then),
+                  color: alert ? ink : speedInk(context, then),
                 ),
               ),
               Text(' km/h', style: TextStyle(color: dim)),

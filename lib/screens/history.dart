@@ -7,6 +7,7 @@ import '../models.dart';
 import '../state.dart';
 import '../stats.dart';
 import '../widgets.dart';
+import 'coach.dart';
 import 'import.dart';
 
 String fmtDate(DateTime d) =>
@@ -353,6 +354,33 @@ class _SessionTile extends StatelessWidget {
   }
 }
 
+class _Figure extends StatelessWidget {
+  final String label, value;
+  const _Figure(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class SessionDetailScreen extends StatelessWidget {
   final WorkoutSession session;
   final bool isSummary;
@@ -392,6 +420,38 @@ class SessionDetailScreen extends StatelessWidget {
               if (isSummary)
                 Text(s.title, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 12),
+              Text.rich(
+                TextSpan(
+                  text: s.distanceKm.toStringAsFixed(2),
+                  children: const [
+                    TextSpan(text: ' km', style: TextStyle(fontSize: 26)),
+                  ],
+                ),
+                style: const TextStyle(
+                  fontSize: 76,
+                  height: 1,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  _Figure(l10n.timeMetric, fmtDuration(s.durationSec)),
+                  _Figure(
+                    l10n.steps,
+                    s.steps == null
+                        ? '--'
+                        : fmtSteps(s.steps!, estimated: s.stepsEstimated),
+                  ),
+                  _Figure(l10n.calories, s.kcal.toStringAsFixed(0)),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (isSummary &&
+                  (s.programId?.startsWith('coach_') ?? false)) ...[
+                const CoachFeedback(),
+                const SizedBox(height: 20),
+              ],
               GridView(
                 gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 150,
@@ -402,30 +462,6 @@ class SessionDetailScreen extends StatelessWidget {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
-                  MetricTile(
-                    label: l10n.distance,
-                    value: s.distanceKm.toStringAsFixed(2),
-                    unit: 'km',
-                    icon: Icons.straighten,
-                  ),
-                  MetricTile(
-                    label: l10n.timeMetric,
-                    value: fmtDuration(s.durationSec),
-                    icon: Icons.timer,
-                  ),
-                  MetricTile(
-                    label: l10n.calories,
-                    value: s.kcal.toStringAsFixed(0),
-                    unit: 'kcal',
-                    icon: Icons.local_fire_department,
-                  ),
-                  MetricTile(
-                    label: l10n.steps,
-                    value: s.steps == null
-                        ? '--'
-                        : fmtSteps(s.steps!, estimated: s.stepsEstimated),
-                    icon: Icons.directions_walk,
-                  ),
                   MetricTile(
                     label: l10n.avgSpeed,
                     value: s.avgSpeed.toStringAsFixed(1),

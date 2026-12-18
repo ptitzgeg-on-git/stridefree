@@ -117,7 +117,7 @@ class FavoriteButton extends StatelessWidget {
     final on = settings.favorites.contains(programId);
     return IconButton(
       icon: Icon(on ? Icons.star_rounded : Icons.star_outline_rounded),
-      color: on ? const Color(0xFFFFD54F) : null,
+      color: on ? const Color(0xFFE5A100) : null,
       tooltip: on ? l10n.removeFavorite : l10n.addFavorite,
       onPressed: () => settings.toggleFavorite(programId),
     );

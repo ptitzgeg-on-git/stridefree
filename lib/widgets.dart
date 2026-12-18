@@ -195,7 +195,12 @@ class ProgramChart extends StatelessWidget {
       height: height,
       width: double.infinity,
       child: CustomPaint(
-        painter: _ProgramPainter(program, elapsedSec, cs.tertiary),
+        painter: _ProgramPainter(
+          program,
+          elapsedSec,
+          cs.tertiary,
+          cs.onSurface,
+        ),
       ),
     );
   }
@@ -204,8 +209,8 @@ class ProgramChart extends StatelessWidget {
 class _ProgramPainter extends CustomPainter {
   final WorkoutProgram p;
   final int? elapsed;
-  final Color incline;
-  _ProgramPainter(this.p, this.elapsed, this.incline);
+  final Color incline, cursor;
+  _ProgramPainter(this.p, this.elapsed, this.incline, this.cursor);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -267,7 +272,7 @@ class _ProgramPainter extends CustomPainter {
         Offset(ex, 0),
         Offset(ex, size.height),
         Paint()
-          ..color = Colors.white
+          ..color = cursor
           ..strokeWidth = 2,
       );
     }

@@ -280,4 +280,26 @@ void main() {
       expect(b.settings.favorites, ['b_hiit']);
     });
   });
+
+  test("the coach's plan follows the person to the other phone", () async {
+    late String syncId;
+    late int since;
+    await a.use(() async {
+      a.settings.setCoach(goal: 'breath', days: 4, level: 1);
+      a.settings.setCoach(pace: .5);
+      since = a.settings.coachSince;
+      await a.sync.sync();
+      syncId = prefs.getString(profileKey(a.profiles.current.id, 'syncId'))!;
+    });
+    await b.use(() async {
+      await b.sync.sync();
+      await b.sync.adopt(
+        b.sync.elsewhere.firstWhere((r) => r.syncId == syncId),
+      );
+      final s = b.settings;
+      expect(s.coachGoal, 'breath');
+      expect((s.coachDays, s.coachLevel, s.coachPace), (4, 1, .5));
+      expect(s.coachSince, since);
+    });
+  });
 }

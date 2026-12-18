@@ -1,4 +1,6 @@
 // Home screen: device connection, weekly goal, quick start.
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,11 +8,16 @@ import '../l10n.dart';
 import '../logo.dart';
 import '../models.dart';
 import '../state.dart';
+import '../stats.dart';
 import '../widgets.dart';
+import 'coach.dart';
 import 'profiles.dart';
 import 'programs.dart';
 import 'scan.dart';
 import 'workout.dart';
+
+/// The selected tab: any screen can send the user to another one.
+final currentTab = ValueNotifier(0);
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -37,120 +44,49 @@ class _HomeScreenState extends State<HomeScreen> {
       for (final p in context.watch<ProgramStore>().all)
         if (settings.favorites.contains(p.id)) p,
     ];
-    final weekKm = hist.thisWeekKm().fold(0.0, (a, b) => a + b);
+
+    final coach = coachOf(settings, hist);
 
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
           children: [
             Row(
               children: [
-                const XenoLogo(size: 44),
-                const SizedBox(width: 12),
+                const XenoLogo(size: 36),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Xeno_Fitness',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
+                const _Who(),
               ],
             ),
-            const SizedBox(height: 12),
-
-            // ------- Who is training -------
-            Text(
-              l10n.whoIsTraining,
-              style: TextStyle(color: cs.onSurfaceVariant),
-            ),
-            const SizedBox(height: 4),
-            const ProfilePicker(),
-            const SizedBox(height: 12),
-
-            // ------- Weekly goal -------
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 72,
-                      height: 72,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          CircularProgressIndicator(
-                            value: (weekKm / settings.weeklyGoalKm).clamp(0, 1),
-                            strokeWidth: 8,
-                            backgroundColor: cs.surfaceContainerHighest,
-                            strokeCap: StrokeCap.round,
-                          ),
-                          Center(
-                            child: Text(
-                              l10n.percentValue(
-                                '${(weekKm / settings.weeklyGoalKm * 100).clamp(0, 999).round()}',
-                              ),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.thisWeek,
-                            style: TextStyle(color: cs.onSurfaceVariant),
-                          ),
-                          Text(
-                            '${weekKm.toStringAsFixed(1)} / ${settings.weeklyGoalKm.toStringAsFixed(0)} km',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.local_fire_department,
-                                size: 16,
-                                color: hist.streakDays > 0
-                                    ? Colors.orangeAccent
-                                    : cs.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                l10n.homeStreak(hist.streakDays),
-                                style: TextStyle(color: cs.onSurfaceVariant),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // ------- Devices -------
-            _DeviceCard(dev: dev),
+            const SizedBox(height: 14),
+            _DeviceLine(dev: dev),
             if (dev.error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(dev.error!, style: TextStyle(color: cs.error)),
               ),
             const SizedBox(height: 20),
+            _Week(
+              days: hist.thisWeekKm(),
+              goalKm: settings.weeklyGoalKm,
+              streak: hist.streakDays,
+            ),
+            const SizedBox(height: 20),
+            if (coach == null)
+              const _CoachInvite()
+            else
+              CoachCard(plan: coach.$1, progress: coach.$2),
+            const SizedBox(height: 20),
 
-            // ------- Quick start -------
             Text(
-              l10n.quickStart,
+              l10n.freeWorkout,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
@@ -183,26 +119,17 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
             const SizedBox(height: 16),
-            SizedBox(
-              height: 64,
-              child: FilledButton.icon(
-                icon: const Icon(Icons.play_arrow_rounded, size: 32),
-                label: Text(
-                  dev.connected ? l10n.start : l10n.connectTreadmillFirst,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                onPressed: dev.connected
-                    ? () => startWorkout(
-                        context,
-                        goal: goalType == GoalType.none
-                            ? Goal.none
-                            : Goal(goalType, goalValues[goalType]!),
-                      )
-                    : null,
-              ),
+            _StartButton(
+              // One main button at a time: the coach's, when there is a plan.
+              main: coach?.$2.next == null,
+              onPressed: dev.connected
+                  ? () => startWorkout(
+                      context,
+                      goal: goalType == GoalType.none
+                          ? Goal.none
+                          : Goal(goalType, goalValues[goalType]!),
+                    )
+                  : null,
             ),
             if (favorites.isNotEmpty) ...[
               const SizedBox(height: 24),
@@ -309,108 +236,319 @@ class _GoalSlider extends StatelessWidget {
   }
 }
 
-class _DeviceCard extends StatelessWidget {
+class _StartButton extends StatelessWidget {
+  final bool main;
+  final VoidCallback? onPressed;
+  const _StartButton({required this.main, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final child = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Icon(Icons.play_arrow_rounded, size: 30),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            onPressed == null ? l10n.connectTreadmillFirst : l10n.start,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    );
+    return SizedBox(
+      height: main ? 60 : 52,
+      child: main
+          ? FilledButton(onPressed: onPressed, child: child)
+          : OutlinedButton(onPressed: onPressed, child: child),
+    );
+  }
+}
+
+/// The profile in use; tap to change.
+class _Who extends StatelessWidget {
+  const _Who();
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final name = ProfileStore.nameOf(context.watch<ProfileStore>().current);
+    return Tooltip(
+      message: l10n.whoIsTraining,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          showDragHandle: true,
+          builder: (c) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l10n.whoIsTraining,
+                    style: Theme.of(c).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  const ProfilePicker(),
+                ],
+              ),
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 110),
+              child: Text(
+                name,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(width: 8),
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: cs.primaryContainer,
+              child: Text(
+                name.characters.firstOrNull?.toUpperCase() ?? '?',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: cs.onPrimaryContainer,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One big figure and seven bars.
+class _Week extends StatelessWidget {
+  final List<double> days;
+  final double goalKm;
+  final int streak;
+  const _Week({required this.days, required this.goalKm, required this.streak});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final km = days.fold(0.0, (a, b) => a + b);
+    final top = days.fold(0.1, max);
+    final today = DateTime.now().weekday - 1;
+    final small = TextStyle(color: cs.onSurfaceVariant);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.thisWeek, style: small),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      km.toStringAsFixed(1),
+                      style: const TextStyle(
+                        fontSize: 64,
+                        height: 1.05,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    l10n.ofGoalKm(goalKm.toStringAsFixed(0)),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            for (final (i, v) in days.indexed)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 16,
+                      height: 6 + 66 * v / top,
+                      decoration: BoxDecoration(
+                        color: v > 0 ? cs.primary : cs.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      dayShort[i].characters.first.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: i == today
+                            ? FontWeight.w900
+                            : FontWeight.w500,
+                        color: i == today ? cs.onSurface : cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        LinearProgressIndicator(
+          value: (km / goalKm).clamp(0, 1),
+          minHeight: 8,
+          borderRadius: BorderRadius.circular(4),
+          backgroundColor: cs.surfaceContainerHighest,
+        ),
+        if (streak > 0) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(
+                Icons.local_fire_department,
+                size: 18,
+                color: Color(0xFFF2541B),
+              ),
+              const SizedBox(width: 4),
+              Text(l10n.homeStreak(streak), style: small),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Shown until a goal is chosen.
+class _CoachInvite extends StatelessWidget {
+  const _CoachInvite();
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      color: cs.primaryContainer,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ListTile(
+        contentPadding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+        textColor: cs.onPrimaryContainer,
+        iconColor: cs.onPrimaryContainer,
+        leading: const Icon(Icons.emoji_events, size: 36),
+        title: Text(
+          l10n.coachChoose,
+          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+        ),
+        subtitle: Text(l10n.coachIntro),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => currentTab.value = 1,
+      ),
+    );
+  }
+}
+
+/// The treadmill and the strap on one line.
+class _DeviceLine extends StatelessWidget {
   final DeviceManager dev;
-  const _DeviceCard({required this.dev});
+  const _DeviceLine({required this.dev});
+
+  Future<void> _treadmill(BuildContext context) async {
+    final d = await showScanSheet(context, ScanKind.treadmill);
+    if (d != null && context.mounted) {
+      await dev.connectTreadmill(d, context.read<SettingsStore>());
+    }
+  }
+
+  Future<void> _strap(BuildContext context) async {
+    final d = await showScanSheet(context, ScanKind.heartRate);
+    if (d != null) await dev.connectHrm(d);
+  }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final t = dev.treadmill;
-    return Card(
-      child: Column(
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
         children: [
-          ListTile(
-            leading: CircleAvatar(
-              backgroundColor: t != null
-                  ? cs.primary
-                  : cs.surfaceContainerHighest,
-              child: Icon(
-                Icons.directions_run,
-                color: t != null ? cs.onPrimary : cs.onSurfaceVariant,
-              ),
-            ),
-            title: Text(t?.name ?? l10n.noTreadmillConnected),
-            subtitle: Text(
-              t == null
-                  ? l10n.supportedTreadmills
-                  : l10n.treadmillSummary(
-                      (dev.last.speedKmh ?? 0).toStringAsFixed(1),
-                      t.maxSpeed.toStringAsFixed(0),
-                      t.supportsIncline ? t.maxIncline.round() : 0,
-                    ),
-            ),
-            trailing: dev.busy
-                ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : t != null
-                ? TextButton(
-                    onPressed: dev.disconnectTreadmill,
-                    child: Text(l10n.disconnect),
-                  )
-                : null,
+          Icon(
+            Icons.directions_run,
+            color: t != null ? cs.primary : cs.onSurfaceVariant,
           ),
-          if (t == null && !dev.busy)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      icon: const Icon(Icons.bluetooth_searching),
-                      label: Text(l10n.connect),
-                      onPressed: () async {
-                        final d = await showScanSheet(
-                          context,
-                          ScanKind.treadmill,
-                        );
-                        if (d != null && context.mounted) {
-                          await dev.connectTreadmill(
-                            d,
-                            context.read<SettingsStore>(),
-                          );
-                        }
-                      },
-                    ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t?.name ?? l10n.noTreadmillConnected,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                if (dev.hrm != null)
+                  Text(
+                    '${dev.hrm!.name} · ${dev.strapHr ?? '--'} bpm',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.science_outlined),
-                    label: const Text('Demo'),
-                    onPressed: dev.connectDemo,
-                  ),
-                ],
+              ],
+            ),
+          ),
+          if (dev.busy)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
-            ),
-          const Divider(height: 1),
-          ListTile(
-            dense: true,
-            leading: Icon(
-              Icons.favorite,
-              color: dev.hrm != null ? Colors.redAccent : cs.onSurfaceVariant,
-            ),
-            title: Text(dev.hrm?.name ?? l10n.heartRateStrapOptional),
-            subtitle: dev.hrm != null
-                ? Text('${dev.strapHr ?? '--'} bpm')
-                : null,
-            trailing: dev.hrm != null
-                ? TextButton(
-                    onPressed: dev.disconnectHrm,
-                    child: Text(l10n.disconnect),
-                  )
-                : TextButton(
-                    onPressed: () async {
-                      final d = await showScanSheet(
-                        context,
-                        ScanKind.heartRate,
-                      );
-                      if (d != null) await dev.connectHrm(d);
-                    },
-                    child: Text(l10n.connect),
-                  ),
+            )
+          else if (t == null)
+            FilledButton(
+              onPressed: () => _treadmill(context),
+              child: Text(l10n.connect),
+            )
+          else
+            Icon(Icons.check_circle, color: cs.primary),
+          PopupMenuButton<VoidCallback>(
+            onSelected: (f) => f(),
+            itemBuilder: (_) => [
+              if (t != null)
+                PopupMenuItem(
+                  value: dev.disconnectTreadmill,
+                  child: Text('${l10n.disconnect} : ${t.name}'),
+                )
+              else
+                PopupMenuItem(
+                  value: dev.connectDemo,
+                  child: const Text('Demo'),
+                ),
+              if (dev.hrm != null)
+                PopupMenuItem(
+                  value: dev.disconnectHrm,
+                  child: Text('${l10n.disconnect} : ${dev.hrm!.name}'),
+                )
+              else
+                PopupMenuItem(
+                  value: () => _strap(context),
+                  child: Text(l10n.heartRateStrapOptional),
+                ),
+            ],
           ),
         ],
       ),
