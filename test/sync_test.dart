@@ -302,4 +302,25 @@ void main() {
       expect(s.coachSince, since);
     });
   });
+
+  test('a goal in steps follows the person to the other phone', () async {
+    await seedA();
+    await a.use(() async {
+      a.settings.update(goal: 'both', weeklySteps: 42000);
+      await a.sync.sync();
+    });
+    await b.use(() async {
+      await b.sync.sync();
+      await b.sync.adopt(b.sync.elsewhere.single);
+      final s = b.settings;
+      expect((s.goalKind, s.weeklyGoalSteps), ('both', 42000));
+      expect(s.weekDone(s.weeklyGoalKm, 41999), isFalse);
+      expect(s.weekDone(s.weeklyGoalKm - 1, 42000), isFalse);
+      expect(s.weekDone(s.weeklyGoalKm, 42000), isTrue);
+      s.update(goal: 'steps');
+      expect(s.weekDone(0, 42000), isTrue);
+      s.update(goal: 'km');
+      expect(s.weekDone(s.weeklyGoalKm, 0), isTrue);
+    });
+  });
 }

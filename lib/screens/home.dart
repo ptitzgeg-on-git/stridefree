@@ -75,7 +75,8 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 20),
             _Week(
               days: hist.thisWeekKm(),
-              goalKm: settings.weeklyGoalKm,
+              steps: hist.thisWeekSteps(),
+              settings: settings,
               streak: hist.streakDays,
             ),
             const SizedBox(height: 20),
@@ -328,17 +329,40 @@ class _Who extends StatelessWidget {
 }
 
 /// One big figure and seven bars.
+class _GoalBar extends StatelessWidget {
+  final double part;
+  const _GoalBar(this.part);
+
+  @override
+  Widget build(BuildContext context) => LinearProgressIndicator(
+    value: part.clamp(0, 1),
+    minHeight: 8,
+    borderRadius: BorderRadius.circular(4),
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+  );
+}
+
 class _Week extends StatelessWidget {
-  final List<double> days;
-  final double goalKm;
+  final List<double> days, steps;
+  final SettingsStore settings;
   final int streak;
-  const _Week({required this.days, required this.goalKm, required this.streak});
+  const _Week({
+    required this.days,
+    required this.steps,
+    required this.settings,
+    required this.streak,
+  });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // With both goals, kilometres lead and steps follow under the bar.
+    final inKm = settings.goalInKm;
     final km = days.fold(0.0, (a, b) => a + b);
-    final top = days.fold(0.1, max);
+    final walked = steps.fold(0.0, (a, b) => a + b).round();
+    final bars = inKm ? days : steps;
+    final top = bars.fold(0.1, max);
+    final ofSteps = l10n.ofGoalSteps(fmtSteps(settings.weeklyGoalSteps));
     final today = DateTime.now().weekday - 1;
     final small = TextStyle(color: cs.onSurfaceVariant);
     return Column(
@@ -355,7 +379,7 @@ class _Week extends StatelessWidget {
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      km.toStringAsFixed(1),
+                      inKm ? km.toStringAsFixed(1) : fmtSteps(walked),
                       style: const TextStyle(
                         fontSize: 64,
                         height: 1.05,
@@ -364,7 +388,11 @@ class _Week extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    l10n.ofGoalKm(goalKm.toStringAsFixed(0)),
+                    inKm
+                        ? l10n.ofGoalKm(
+                            settings.weeklyGoalKm.toStringAsFixed(0),
+                          )
+                        : ofSteps,
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -373,7 +401,7 @@ class _Week extends StatelessWidget {
                 ],
               ),
             ),
-            for (final (i, v) in days.indexed)
+            for (final (i, v) in bars.indexed)
               Padding(
                 padding: const EdgeInsets.only(left: 8),
                 child: Column(
@@ -403,12 +431,34 @@ class _Week extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        LinearProgressIndicator(
-          value: (km / goalKm).clamp(0, 1),
-          minHeight: 8,
-          borderRadius: BorderRadius.circular(4),
-          backgroundColor: cs.surfaceContainerHighest,
+        _GoalBar(
+          inKm ? km / settings.weeklyGoalKm : walked / settings.weeklyGoalSteps,
         ),
+        if (inKm && settings.goalInSteps) ...[
+          const SizedBox(height: 12),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: fmtSteps(walked),
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                TextSpan(
+                  text: '  $ofSteps',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          _GoalBar(walked / settings.weeklyGoalSteps),
+        ],
         if (streak > 0) ...[
           const SizedBox(height: 8),
           Row(

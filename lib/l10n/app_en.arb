@@ -689,5 +689,9 @@
   "themeSystem": "Auto",
   "ofGoalKm": "of {km} km",
   "@ofGoalKm": {"placeholders": {"km": {"type": "String"}}},
+  "ofGoalSteps": "of {n} steps",
+  "@ofGoalSteps": {"placeholders": {"n": {"type": "String"}}},
+  "goalKm": "Kilometres",
+  "goalBoth": "Both",
   "freeWorkout": "Free workout"
 }

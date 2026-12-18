@@ -56,6 +56,8 @@ class SettingsStore extends ChangeNotifier {
     speedLimit = prefs.getDouble(_mine('speedLimit')) ?? 16;
     speedStep = prefs.getDouble(_mine('speedStep')) ?? 0.5;
     weeklyGoalKm = prefs.getDouble(_mine('weeklyGoal')) ?? 20;
+    weeklyGoalSteps = prefs.getInt(_mine('weeklySteps')) ?? 25000;
+    goalKind = prefs.getString(_mine('goalKind')) ?? 'km';
     favorites = prefs.getStringList(_mine('favorites')) ?? const [];
     coachGoal = prefs.getString(_mine('coachGoal')) ?? '';
     coachDays = (prefs.getInt(_mine('coachDays')) ?? 3).clamp(2, 5);
@@ -106,6 +108,18 @@ class SettingsStore extends ChangeNotifier {
 
   late int age;
   late double speedLimit, speedStep, weeklyGoalKm;
+  late int weeklyGoalSteps;
+
+  /// What the weekly goal counts: 'km', 'steps' or 'both'.
+  late String goalKind;
+
+  bool get goalInKm => goalKind != 'steps';
+  bool get goalInSteps => goalKind != 'km';
+
+  /// Whether a week of [km] and [steps] meets the goal: with 'both', each one.
+  bool weekDone(double km, int steps) =>
+      (!goalInKm || km >= weeklyGoalKm) &&
+      (!goalInSteps || steps >= weeklyGoalSteps);
 
   /// Ids of this person's favourite programs.
   late List<String> favorites;
@@ -225,6 +239,8 @@ class SettingsStore extends ChangeNotifier {
     'speedLimit': speedLimit,
     'speedStep': speedStep,
     'weeklyGoal': weeklyGoalKm,
+    'weeklySteps': weeklyGoalSteps,
+    'goalKind': goalKind,
     'favorites': favorites,
     'coach': {
       'goal': coachGoal,
@@ -257,6 +273,8 @@ class SettingsStore extends ChangeNotifier {
       limit: d('speedLimit'),
       step: d('speedStep'),
       weekly: d('weeklyGoal'),
+      weeklySteps: (j['weeklySteps'] as num?)?.toInt(),
+      goal: j['goalKind'] as String?,
     );
   }
 
@@ -267,6 +285,8 @@ class SettingsStore extends ChangeNotifier {
     double? limit,
     double? step,
     double? weekly,
+    int? weeklySteps,
+    String? goal,
   }) {
     prefs.setInt(_mine('updated'), _nowMs());
     if (weight != null) prefs.setDouble(_mine('weight'), weightKg = weight);
@@ -277,6 +297,10 @@ class SettingsStore extends ChangeNotifier {
     if (weekly != null) {
       prefs.setDouble(_mine('weeklyGoal'), weeklyGoalKm = weekly);
     }
+    if (weeklySteps != null) {
+      prefs.setInt(_mine('weeklySteps'), weeklyGoalSteps = weeklySteps);
+    }
+    if (goal != null) prefs.setString(_mine('goalKind'), goalKind = goal);
     notifyListeners();
   }
 
@@ -548,7 +572,12 @@ class HistoryStore extends ChangeNotifier {
   }
 
   /// Daily km totals for this week (starting Monday)
-  List<double> thisWeekKm() {
+  List<double> thisWeekKm() => _thisWeek((s) => s.distanceKm);
+
+  /// Daily step totals for this week (starting Monday)
+  List<double> thisWeekSteps() => _thisWeek((s) => (s.steps ?? 0).toDouble());
+
+  List<double> _thisWeek(double Function(WorkoutSession) of) {
     final now = DateTime.now();
     final monday = DateTime(
       now.year,
@@ -558,7 +587,7 @@ class HistoryStore extends ChangeNotifier {
     final out = List<double>.filled(7, 0);
     for (final s in sessions) {
       final d = s.start.difference(monday).inDays;
-      if (!s.start.isBefore(monday) && d < 7) out[d] += s.distanceKm;
+      if (!s.start.isBefore(monday) && d < 7) out[d] += of(s);
     }
     return out;
   }

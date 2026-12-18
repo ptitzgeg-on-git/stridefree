@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../diagnostics.dart';
 import '../health.dart';
 import '../l10n.dart';
+import '../models.dart';
 import '../state.dart';
 import '../sync.dart';
 import '../widgets.dart';
@@ -134,16 +135,46 @@ class SettingsScreen extends StatelessWidget {
           _Section(l10n.goals, [
             _Row(
               l10n.weeklyGoal,
-              AdjustControl(
-                compact: true,
-                label: 'km',
-                value: s.weeklyGoalKm.toStringAsFixed(0),
-                onMinus: () =>
-                    s.update(weekly: (s.weeklyGoalKm - 1).clamp(1, 300)),
-                onPlus: () =>
-                    s.update(weekly: (s.weeklyGoalKm + 1).clamp(1, 300)),
+              SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(value: 'km', label: Text(l10n.goalKm)),
+                  ButtonSegment(value: 'steps', label: Text(l10n.steps)),
+                  ButtonSegment(value: 'both', label: Text(l10n.goalBoth)),
+                ],
+                showSelectedIcon: false,
+                selected: {s.goalKind},
+                onSelectionChanged: (v) => s.update(goal: v.first),
               ),
+              stacked: true,
             ),
+            if (s.goalInKm)
+              _Row(
+                l10n.distance,
+                AdjustControl(
+                  compact: true,
+                  label: 'km',
+                  value: s.weeklyGoalKm.toStringAsFixed(0),
+                  onMinus: () =>
+                      s.update(weekly: (s.weeklyGoalKm - 1).clamp(1, 300)),
+                  onPlus: () =>
+                      s.update(weekly: (s.weeklyGoalKm + 1).clamp(1, 300)),
+                ),
+              ),
+            if (s.goalInSteps)
+              _Row(
+                l10n.steps,
+                AdjustControl(
+                  compact: true,
+                  label: l10n.steps.toLowerCase(),
+                  value: fmtSteps(s.weeklyGoalSteps),
+                  onMinus: () => s.update(
+                    weeklySteps: (s.weeklyGoalSteps - 1000).clamp(1000, 400000),
+                  ),
+                  onPlus: () => s.update(
+                    weeklySteps: (s.weeklyGoalSteps + 1000).clamp(1000, 400000),
+                  ),
+                ),
+              ),
           ]),
           _Section(l10n.safetyControl, [
             _Row(

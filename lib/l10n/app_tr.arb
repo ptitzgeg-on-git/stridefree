@@ -357,5 +357,8 @@
   "themeDark": "Koyu",
   "themeSystem": "Otomatik",
   "ofGoalKm": "/ {km} km",
+  "ofGoalSteps": "/ {n} adım",
+  "goalKm": "Kilometre",
+  "goalBoth": "İkisi",
   "freeWorkout": "Serbest antrenman"
 }

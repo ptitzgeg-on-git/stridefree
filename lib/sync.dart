@@ -302,6 +302,8 @@ class SyncStore extends ChangeNotifier {
         'speedLimit': prefs.getDouble(key('speedLimit')) ?? 16.0,
         'speedStep': prefs.getDouble(key('speedStep')) ?? 0.5,
         'weeklyGoal': prefs.getDouble(key('weeklyGoal')) ?? 20.0,
+        'weeklySteps': prefs.getInt(key('weeklySteps')) ?? 25000,
+        'goalKind': prefs.getString(key('goalKind')) ?? 'km',
         'favorites': prefs.getStringList(key('favorites')) ?? const <String>[],
         'coach': {
           'goal': prefs.getString(key('coachGoal')) ?? '',
@@ -332,6 +334,13 @@ class SyncStore extends ChangeNotifier {
         prefs.setDouble(key(k), (me[k] as num).toDouble());
       }
       prefs.setInt(key('age'), (me['age'] as num).toInt());
+      // Missing when the other phone still has an older version.
+      if (me['weeklySteps'] case final num n) {
+        prefs.setInt(key('weeklySteps'), n.toInt());
+      }
+      if (me['goalKind'] case final String g) {
+        prefs.setString(key('goalKind'), g);
+      }
       if (me['favorites'] case final List<dynamic> f) {
         prefs.setStringList(key('favorites'), f.cast<String>());
       }

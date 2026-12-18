@@ -357,5 +357,8 @@
   "themeDark": "Sombre",
   "themeSystem": "Auto",
   "ofGoalKm": "sur {km} km",
+  "ofGoalSteps": "sur {n} pas",
+  "goalKm": "Kilomètres",
+  "goalBoth": "Les deux",
   "freeWorkout": "Séance libre"
 }

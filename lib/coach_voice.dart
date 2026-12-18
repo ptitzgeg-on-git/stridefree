@@ -309,11 +309,12 @@ class CoachVoice {
     final others = wc.history.sessions.where((x) => x.id != s.id);
     final record =
         others.length >= 3 && others.every((x) => x.distanceKm < s.distanceKm);
-    final week = wc.history.thisWeekKm().fold(0.0, (a, b) => a + b);
-    final goal = wc.settings.weeklyGoalKm;
+    final km = wc.history.thisWeekKm().fold(0.0, (a, b) => a + b);
+    final steps = wc.history.thisWeekSteps().fold(0.0, (a, b) => a + b).round();
+    final done = wc.settings.weekDone;
     _say([
       _next('fin'),
-      if (week >= goal && week - s.distanceKm < goal)
+      if (done(km, steps) && !done(km - s.distanceKm, steps - (s.steps ?? 0)))
         'fin_semaine'
       else if (record)
         'fin_record',
