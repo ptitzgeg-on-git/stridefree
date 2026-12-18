@@ -96,6 +96,38 @@ void main() {
     expect(wc.targetSpeed, 3);
   });
 
+  test('an empty belt counts nothing once the real counters are known', () async {
+    void counted(int steps, int meters, int seconds) {
+      for (var i = 0; i <= seconds; i++) {
+        now = now.add(const Duration(seconds: 1));
+        wc.debugData(
+          TreadmillData(
+            speedKmh: 5,
+            steps: steps * i,
+            totalDistanceM: meters * i,
+          ),
+        );
+        wc.debugTick();
+      }
+    }
+
+    await run(5);
+    expect(wc.stepsEstimated, true, reason: 'nothing proven yet');
+    counted(2, 1, 20);
+    expect(wc.stepsEstimated, false);
+    wc.finish();
+
+    await run(5);
+    final kcal = wc.kcal;
+    counted(0, 0, 60);
+    expect(wc.steps, 0);
+    expect(wc.distanceM, 0);
+    expect(wc.kcal, kcal);
+    counted(2, 1, 20);
+    expect(wc.steps, greaterThan(30));
+    expect(wc.kcal, greaterThan(kcal));
+  });
+
   test('a speed changed on the console becomes the new reference', () async {
     await run(8);
     at(4, 12);

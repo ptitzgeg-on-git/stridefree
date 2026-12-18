@@ -1,9 +1,12 @@
 // Programs: preset workouts + unlimited custom program editor.
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n.dart';
 import '../models.dart';
+import '../program_view.dart';
 import '../state.dart';
 import '../widgets.dart';
 import 'workout.dart';
@@ -14,6 +17,9 @@ class ProgramsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<ProgramStore>();
+    final fav = context.watch<SettingsStore>().favorites;
+    final favorites = store.all.where((p) => fav.contains(p.id));
+    final custom = store.custom.where((p) => !fav.contains(p.id));
     return Scaffold(
       appBar: AppBar(title: Text(l10n.programs)),
       floatingActionButton: FloatingActionButton.extended(
@@ -24,12 +30,17 @@ class ProgramsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
         children: [
-          if (store.custom.isNotEmpty) ...[
+          if (favorites.isNotEmpty) ...[
+            _Header(l10n.favorites),
+            for (final p in favorites) _ProgramCard(p),
+          ],
+          if (custom.isNotEmpty) ...[
             _Header(l10n.myPrograms),
-            for (final p in store.custom) _ProgramCard(p),
+            for (final p in custom) _ProgramCard(p),
           ],
           _Header(l10n.builtPrograms),
-          for (final p in builtInPrograms) _ProgramCard(p),
+          for (final p in builtInPrograms)
+            if (!fav.contains(p.id)) _ProgramCard(p),
         ],
       ),
     );
@@ -56,7 +67,7 @@ class _ProgramCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _showDetail(context, p),
+        onTap: () => showProgramDetail(context, p),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -77,10 +88,10 @@ class _ProgramCard extends StatelessWidget {
                     ),
                     style: TextStyle(color: cs.onSurfaceVariant),
                   ),
+                  FavoriteButton(p.id),
                 ],
               ),
               if (p.description.isNotEmpty) ...[
-                const SizedBox(height: 4),
                 Text(
                   p.description,
                   style: TextStyle(color: cs.onSurfaceVariant),
@@ -96,13 +107,32 @@ class _ProgramCard extends StatelessWidget {
   }
 }
 
-void _showDetail(BuildContext context, WorkoutProgram p) {
+class FavoriteButton extends StatelessWidget {
+  final String programId;
+  const FavoriteButton(this.programId, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsStore>();
+    final on = settings.favorites.contains(programId);
+    return IconButton(
+      icon: Icon(on ? Icons.star_rounded : Icons.star_outline_rounded),
+      color: on ? const Color(0xFFFFD54F) : null,
+      tooltip: on ? l10n.removeFavorite : l10n.addFavorite,
+      onPressed: () => settings.toggleFavorite(programId),
+    );
+  }
+}
+
+void showProgramDetail(BuildContext context, WorkoutProgram p) {
   showModalBottomSheet(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
     builder: (c) {
       final cs = Theme.of(c).colorScheme;
+      final wc = c.read<WorkoutController>();
+      final reached = p.segments.map(wc.effectiveSpeed).fold(0.0, max);
       return SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -110,7 +140,17 @@ void _showDetail(BuildContext context, WorkoutProgram p) {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(p.name, style: Theme.of(c).textTheme.headlineSmall),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      p.name,
+                      style: Theme.of(c).textTheme.headlineSmall,
+                    ),
+                  ),
+                  FavoriteButton(p.id),
+                ],
+              ),
               if (p.description.isNotEmpty)
                 Text(
                   p.description,
@@ -118,6 +158,18 @@ void _showDetail(BuildContext context, WorkoutProgram p) {
                 ),
               const SizedBox(height: 16),
               ProgramChart(program: p, height: 90),
+              const SizedBox(height: 12),
+              ProgramSteps(program: p, speedOf: wc.effectiveSpeed),
+              if (reached < p.maxSpeed) ...[
+                const SizedBox(height: 8),
+                Text(
+                  l10n.programCapped(
+                    p.maxSpeed.toStringAsFixed(1),
+                    reached.toStringAsFixed(1),
+                  ),
+                  style: TextStyle(color: cs.tertiary),
+                ),
+              ],
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,

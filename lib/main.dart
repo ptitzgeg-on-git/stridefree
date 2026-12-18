@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'diagnostics.dart';
+import 'health.dart';
 import 'l10n.dart';
 import 'models.dart';
 import 'screens/history.dart';
@@ -10,6 +11,7 @@ import 'screens/home.dart';
 import 'screens/programs.dart';
 import 'screens/settings.dart';
 import 'state.dart';
+import 'sync.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +27,16 @@ Future<void> main() async {
   final history = HistoryStore();
   final devices = DeviceManager();
   final workout = WorkoutController(devices, settings, history);
+  final programs = ProgramStore();
+  final profiles = ProfileStore(settings, history);
+  final health = HealthStore(profiles, history);
+  final sync = SyncStore.fromBuild(
+    profiles,
+    settings,
+    history,
+    programs,
+    () => workout.active,
+  )?..sync();
 
   runApp(
     MultiProvider(
@@ -33,8 +45,10 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: history),
         ChangeNotifierProvider.value(value: devices),
         ChangeNotifierProvider.value(value: workout),
-        ChangeNotifierProvider(create: (_) => ProgramStore()),
-        ChangeNotifierProvider(create: (_) => ProfileStore(settings, history)),
+        ChangeNotifierProvider.value(value: programs),
+        ChangeNotifierProvider.value(value: profiles),
+        ChangeNotifierProvider<HealthStore?>.value(value: health),
+        ChangeNotifierProvider<SyncStore?>.value(value: sync),
       ],
       child: const StrideFreeApp(),
     ),
@@ -113,7 +127,7 @@ class _StrideFreeAppState extends State<StrideFreeApp>
     return MaterialApp(
       key: ValueKey(lang),
       scaffoldMessengerKey: _messengerKey,
-      title: 'StrideFree',
+      title: 'Xeno_Fitness',
       locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,

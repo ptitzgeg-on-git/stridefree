@@ -1,6 +1,7 @@
 // App state: settings, programs, history, devices and the active workout.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show min;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'background.dart';
+import 'cue.dart';
 import 'diagnostics.dart';
 import 'devices.dart';
 import 'l10n.dart';
@@ -19,10 +21,11 @@ late SharedPreferences prefs;
 
 /// Prefix for what belongs to one person (body data, goals, history). The first
 /// profile has none, so data saved before profiles existed stays where it was.
-String _mine(String key) {
-  final id = prefs.getString('profile') ?? '';
-  return id.isEmpty ? key : '$id/$key';
-}
+String profileKey(String id, String key) => id.isEmpty ? key : '$id/$key';
+
+String _mine(String key) => profileKey(prefs.getString('profile') ?? '', key);
+
+int _nowMs() => DateTime.now().millisecondsSinceEpoch;
 
 // ---------------------------------------------------------------------------
 class SettingsStore extends ChangeNotifier {
@@ -39,6 +42,7 @@ class SettingsStore extends ChangeNotifier {
     speedLimit = prefs.getDouble(_mine('speedLimit')) ?? 16;
     speedStep = prefs.getDouble(_mine('speedStep')) ?? 0.5;
     weeklyGoalKm = prefs.getDouble(_mine('weeklyGoal')) ?? 20;
+    favorites = prefs.getStringList(_mine('favorites')) ?? const [];
   }
 
   /// Another profile was selected.
@@ -51,6 +55,14 @@ class SettingsStore extends ChangeNotifier {
   /// Can be turned off if the treadmill already does its own countdown.
   bool? appCountdown = prefs.getBool('countdown');
 
+  /// Beeps before each speed change of a program.
+  bool beeps = prefs.getBool('beeps') ?? true;
+
+  void setBeeps(bool v) {
+    prefs.setBool('beeps', beeps = v);
+    notifyListeners();
+  }
+
   void setAppCountdown(bool v) {
     prefs.setBool('countdown', appCountdown = v);
     notifyListeners();
@@ -58,6 +70,21 @@ class SettingsStore extends ChangeNotifier {
 
   late int age;
   late double speedLimit, speedStep, weeklyGoalKm;
+
+  /// Ids of this person's favourite programs.
+  late List<String> favorites;
+
+  void toggleFavorite(String id) {
+    favorites = [
+      for (final f in favorites)
+        if (f != id) f,
+      if (!favorites.contains(id)) id,
+    ];
+    prefs.setStringList(_mine('favorites'), favorites);
+    prefs.setInt(_mine('updated'), _nowMs());
+    notifyListeners();
+  }
+
   bool fitshowMiles = prefs.getBool('fsMiles') ?? false;
   bool preferFitShow = prefs.getBool('fsPrefer') ?? false;
 
@@ -133,6 +160,7 @@ class SettingsStore extends ChangeNotifier {
     'speedLimit': speedLimit,
     'speedStep': speedStep,
     'weeklyGoal': weeklyGoalKm,
+    'favorites': favorites,
     'manIncEnabled': manualInclineEnabled,
     'manIncPct': manualInclinePct,
   };
@@ -141,6 +169,10 @@ class SettingsStore extends ChangeNotifier {
     double? d(String k) => (j[k] as num?)?.toDouble();
     final cd = j['countdown'];
     if (cd is bool) setAppCountdown(cd);
+    if (j['favorites'] case final List<dynamic> f) {
+      favorites = f.cast<String>().toList();
+      prefs.setStringList(_mine('favorites'), favorites);
+    }
     setManualIncline(enabled: j['manIncEnabled'] as bool?, pct: d('manIncPct'));
     update(
       weight: d('weight'),
@@ -160,13 +192,15 @@ class SettingsStore extends ChangeNotifier {
     double? step,
     double? weekly,
   }) {
+    prefs.setInt(_mine('updated'), _nowMs());
     if (weight != null) prefs.setDouble(_mine('weight'), weightKg = weight);
     if (height != null) prefs.setDouble(_mine('height'), heightCm = height);
     if (age != null) prefs.setInt(_mine('age'), this.age = age);
     if (limit != null) prefs.setDouble(_mine('speedLimit'), speedLimit = limit);
     if (step != null) prefs.setDouble(_mine('speedStep'), speedStep = step);
-    if (weekly != null)
+    if (weekly != null) {
       prefs.setDouble(_mine('weeklyGoal'), weeklyGoalKm = weekly);
+    }
     notifyListeners();
   }
 
@@ -213,6 +247,40 @@ class ProfileStore extends ChangeNotifier {
   static String nameOf(Profile p) =>
       p.name.isEmpty ? l10n.defaultProfileName : p.name;
 
+  /// Nothing personal in it yet: can be replaced by a profile from the server.
+  bool isBlank(Profile p) =>
+      p.name.isEmpty &&
+      ![
+        'updated',
+        'history',
+        'activeWorkout',
+        'syncId',
+        'weight',
+        'height',
+      ].any((k) => prefs.containsKey(profileKey(p.id, k)));
+
+  /// Takes over a profile that lives on the sync server; its data follows.
+  Profile adopt(String name, String syncId) {
+    var p = all.first;
+    if (isBlank(p)) {
+      p.name = name;
+    } else {
+      p = Profile('p${DateTime.now().microsecondsSinceEpoch}', name);
+      all.add(p);
+    }
+    prefs.setString(profileKey(p.id, 'syncId'), syncId);
+    _save();
+    select(p);
+    return p;
+  }
+
+  /// Name changed on another phone.
+  void setSyncedName(Profile p, String name) {
+    if (p.name == name) return;
+    p.name = name;
+    _save();
+  }
+
   void _save() {
     prefs.setString(
       'profiles',
@@ -239,6 +307,7 @@ class ProfileStore extends ChangeNotifier {
 
   void rename(Profile p, String name) {
     p.name = name;
+    prefs.setInt(profileKey(p.id, 'updated'), _nowMs());
     _save();
   }
 
@@ -279,7 +348,38 @@ class ProgramStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// When each program was last changed or deleted (for the sync).
+  Map<String, int> get times => Map<String, int>.from(
+    jsonDecode(prefs.getString('programTimes') ?? '{}'),
+  );
+
+  void _touch(Iterable<String> ids) {
+    final now = _nowMs();
+    prefs.setString(
+      'programTimes',
+      jsonEncode({...times, for (final id in ids) id: now}),
+    );
+  }
+
+  /// Result of a merge with the server: [changed] holds null for a deletion.
+  void applySynced(
+    Map<String, WorkoutProgram?> changed,
+    Map<String, int> newTimes,
+  ) {
+    for (final MapEntry(key: id, value: p) in changed.entries) {
+      final i = custom.indexWhere((e) => e.id == id);
+      if (p == null) {
+        if (i >= 0) custom.removeAt(i);
+      } else {
+        i >= 0 ? custom[i] = p : custom.add(p);
+      }
+    }
+    prefs.setString('programTimes', jsonEncode(newTimes));
+    if (changed.isNotEmpty) _save();
+  }
+
   void upsert(WorkoutProgram p) {
+    _touch([p.id]);
     final i = custom.indexWhere((e) => e.id == p.id);
     i >= 0 ? custom[i] = p : custom.add(p);
     _save();
@@ -287,6 +387,7 @@ class ProgramStore extends ChangeNotifier {
 
   void remove(String id) {
     custom.removeWhere((p) => p.id == id);
+    _touch([id]);
     _save();
   }
 
@@ -295,6 +396,7 @@ class ProgramStore extends ChangeNotifier {
     for (final p in incoming) {
       if (custom.any((e) => e.id == p.id)) continue;
       custom.add(p);
+      _touch([p.id]);
       added++;
     }
     _save();
@@ -344,6 +446,9 @@ class HistoryStore extends ChangeNotifier {
 
   void remove(String id) {
     sessions.removeWhere((s) => s.id == id);
+    // Remembered, or the next sync would bring it back.
+    final key = _mine('deleted');
+    prefs.setStringList(key, [...?prefs.getStringList(key), id]);
     _save();
   }
 
@@ -687,6 +792,28 @@ class WorkoutController extends ChangeNotifier {
   bool _usingDeviceSteps = false;
   DateTime? _startTime;
 
+  // A treadmill that counts real steps stops counting when nobody is on it.
+  // Once seen working, its counters are trusted from the first second: an empty
+  // belt then adds no distance, steps or calories.
+  static const _kRealCounters = 'realCounters';
+  DateTime? _lastStepAt;
+
+  bool get _countersKnown => (prefs.getStringList(_kRealCounters) ?? const [])
+      .contains(dev.treadmill?.name);
+
+  void _rememberCounters() {
+    final name = dev.treadmill?.name;
+    if (name == null || _countersKnown) return;
+    prefs.setStringList(_kRealCounters, [
+      ...?prefs.getStringList(_kRealCounters),
+      name,
+    ]);
+  }
+
+  bool _someoneWalking(DateTime now) =>
+      !_countersKnown ||
+      (_lastStepAt != null && now.difference(_lastStepAt!).inSeconds < 5);
+
   // Duration is computed from the wall clock: no drift even if the app sleeps.
   double _accumSec = 0;
   DateTime? _runningSince;
@@ -801,6 +928,7 @@ class WorkoutController extends ChangeNotifier {
     _lastV = _lastInc = 0;
     _lastDeviceSteps = null;
     _usingDeviceSteps = false;
+    _lastStepAt = null;
     _accumSec = 0;
     _runningSince = null;
     _lastTick = null;
@@ -960,6 +1088,8 @@ class WorkoutController extends ChangeNotifier {
             steps = delta.toDouble();
             _usingDeviceSteps = true;
           }
+          _lastStepAt = now;
+          if (_usingDeviceDist) _rememberCounters();
         }
       }
       _lastDeviceSteps = st;
@@ -967,7 +1097,7 @@ class WorkoutController extends ChangeNotifier {
   }
 
   /// Whether steps come from an estimate rather than the treadmill's counter
-  bool get stepsEstimated => !_usingDeviceSteps;
+  bool get stepsEstimated => !_usingDeviceSteps && !_countersKnown;
 
   void _tick() {
     if (state == RunState.paused) {
@@ -1021,12 +1151,12 @@ class WorkoutController extends ChangeNotifier {
       _lastV = v;
       _lastInc = incline;
     }
-    if (!_usingDeviceDist) {
+    if (!_usingDeviceDist && !_countersKnown) {
       distanceM += v / 3.6 * dt;
       elevationM += v / 3.6 * dt * (incline / 100);
     }
-    kcal += _kcalPerSec(v, incline) * dt;
-    if (!_usingDeviceSteps && v >= 0.5) {
+    if (_someoneWalking(now)) kcal += _kcalPerSec(v, incline) * dt;
+    if (!_usingDeviceSteps && !_countersKnown && v >= 0.5) {
       steps += v / 3.6 * dt / strideLengthM(settings.heightCm, v);
     }
     if (v > maxSpeed) maxSpeed = v;
@@ -1067,7 +1197,14 @@ class WorkoutController extends ChangeNotifier {
         _coolDown();
         return;
       }
-      if (idx != segmentIndex) _applySegment(idx);
+      final changed = idx != segmentIndex;
+      if (changed) _applySegment(idx);
+      if (changed && idx > 0) {
+        if (settings.beeps) beep(long: true);
+      } else if (segmentRemaining <= 3) {
+        HapticFeedback.mediumImpact();
+        if (settings.beeps) beep();
+      }
     } else {
       final done = switch (goal.type) {
         GoalType.none => false,
@@ -1100,12 +1237,14 @@ class WorkoutController extends ChangeNotifier {
   void _creditGap(double sec) {
     _pendingGap = 0;
     if (sec <= 0 || _lastV < 0.5) return;
-    if (!_usingDeviceDist) {
+    if (!_usingDeviceDist && !_countersKnown) {
       distanceM += _lastV / 3.6 * sec;
       elevationM += _lastV / 3.6 * sec * (_lastInc / 100);
     }
-    kcal += _kcalPerSec(_lastV, _lastInc) * sec;
-    if (!_usingDeviceSteps) {
+    if (!_countersKnown || _usingDeviceSteps) {
+      kcal += _kcalPerSec(_lastV, _lastInc) * sec;
+    }
+    if (!_usingDeviceSteps && !_countersKnown) {
       steps += _lastV / 3.6 * sec / strideLengthM(settings.heightCm, _lastV);
     }
   }
@@ -1151,16 +1290,24 @@ class WorkoutController extends ChangeNotifier {
   Future<void> _command(double v) async {
     final t = dev.treadmill;
     if (t == null) return;
-    final lim = settings.speedLimit < t.maxSpeed
-        ? settings.speedLimit
-        : t.maxSpeed;
-    targetSpeed = double.parse(v.clamp(t.minSpeed, lim).toStringAsFixed(1));
+    targetSpeed = _allowed(v);
     _lastCommand = clock();
     _offSpeed = null;
     notifyListeners();
     // A paused belt gets its speed when it resumes.
     if (state != RunState.paused) await t.setSpeed(targetSpeed);
   }
+
+  /// [v] within what the treadmill can do and the user's own limit.
+  double _allowed(double v) {
+    final t = dev.treadmill;
+    final most = min(settings.speedLimit, t?.maxSpeed ?? settings.speedLimit);
+    final least = min(t?.minSpeed ?? 0.0, most);
+    return double.parse(v.clamp(least, most).toStringAsFixed(1));
+  }
+
+  /// The speed [s] will really get: limits and a slowed-down program included.
+  double effectiveSpeed(Segment s) => _allowed(s.speed * _effort);
 
   /// The speed was changed on the treadmill's console: follow it, never fight it.
   void _adoptConsoleSpeed(double v) {
@@ -1292,6 +1439,9 @@ class WorkoutController extends ChangeNotifier {
   void debugKick(DateTime now) => _kickIfStalled(now);
   @visibleForTesting
   void debugTick() => _tick();
+
+  @visibleForTesting
+  void debugData(TreadmillData d) => _onData(dev.last = d);
 
   /// If the treadmill hasn't reached the target speed (and incline) within 20 s
   /// of Start/Resume/segment change, resends the command every 3 s. Many treadmills

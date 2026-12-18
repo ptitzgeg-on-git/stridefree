@@ -1,3 +1,5 @@
+> **Xeno_Fitness** is a fork of [StrideFree](https://github.com/alisenn/stridefree), under the same MIT licence. It adds several people per phone, sync to a server of your own, Health Connect export, favourite programs and a workout screen that announces each speed change. The store links below are for the original app.
+
 <div align="center">
 
 <img src="assets/icon/icon-1024.png" width="120" alt="StrideFree logo" />
@@ -136,6 +138,17 @@ flutter run -d chrome    # web (Chrome / Edge — uses Web Bluetooth)
 flutter test
 ```
 
+### 🏠 Sync between phones (optional)
+
+Profiles, history and programs can be kept in sync through a WebDAV folder of your own, for instance on a NAS:
+
+```bash
+rclone serve webdav /data --addr :8080 --htpasswd /path/to/htpasswd
+flutter build apk --dart-define=SYNC_URL=https://example.lan/ --dart-define=SYNC_USER=me --dart-define=SYNC_KEY=secret
+```
+
+Each phone keeps a full copy and catches up when the server is reachable. Without these options nothing is ever sent. The key ends up inside the APK: don't publish that build.
+
 ### 💻 Platforms
 
 Written in Flutter, so one codebase runs on **iOS, Android, macOS, Windows, Linux and Web**. Bluetooth works on mobile, desktop, and in Chromium-based browsers via Web Bluetooth.
@@ -150,6 +163,8 @@ Written in Flutter, so one codebase runs on **iOS, Android, macOS, Windows, Linu
 | `lib/state.dart` | Settings, programs, history, device manager, workout engine |
 | `lib/models.dart` | Data models (treadmill data, programs, sessions) |
 | `lib/importer.dart` | Strava / Apple Health / TCX / GPX / CSV import, TCX export |
+| `lib/sync.dart` | Optional sync with a WebDAV folder |
+| `lib/health.dart` | Optional export to Health Connect (Android) |
 | `lib/stats.dart` | Period statistics, streaks, records |
 | `lib/screens/` | UI: home, workout, programs, history, import, settings |
 | `store/` | App Store / Play listing text, screenshots and helper scripts |
@@ -158,7 +173,7 @@ Written in Flutter, so one codebase runs on **iOS, Android, macOS, Windows, Linu
 
 ## 🔒 Privacy
 
-StrideFree **collects nothing**. No accounts, no servers, no analytics, no ads, no tracking SDKs. Your profile, programs and workouts live only on your device and are gone when you delete the app. Bluetooth is used only to talk to your treadmill and heart-rate strap. Full policy: [PRIVACY.md](PRIVACY.md).
+StrideFree **collects nothing**. No accounts, no servers, no analytics, no ads, no tracking SDKs. Your profile, programs and workouts live only on your device and are gone when you delete the app. Bluetooth is used only to talk to your treadmill and heart-rate strap. Two options, both off by default, can copy data elsewhere: Health Connect on the same phone, and a sync folder of your own set at build time. Full policy: [PRIVACY.md](PRIVACY.md).
 
 ## ❓ FAQ
 

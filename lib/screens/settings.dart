@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../diagnostics.dart';
+import '../health.dart';
 import '../l10n.dart';
 import '../state.dart';
+import '../sync.dart';
 import '../widgets.dart';
 import 'import.dart';
 import 'profiles.dart';
@@ -86,7 +88,11 @@ class SettingsScreen extends StatelessWidget {
                       context: context,
                       builder: (c) => AlertDialog(
                         title: Text('${l10n.deleteProfile} : ${me.name}'),
-                        content: Text(l10n.deleteProfileBody),
+                        content: Text(
+                          context.read<SyncStore?>() == null
+                              ? l10n.deleteProfileBody
+                              : '${l10n.deleteProfileBody}\n\n${l10n.deleteProfileSynced}',
+                        ),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.pop(c, false),
@@ -152,6 +158,13 @@ class SettingsScreen extends StatelessWidget {
               value: s.appCountdown ?? true,
               onChanged: s.setAppCountdown,
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.programBeeps),
+              subtitle: Text(l10n.programBeepsHelp),
+              value: s.beeps,
+              onChanged: s.setBeeps,
+            ),
           ]),
           _Section(l10n.heartRateZones, [
             for (var z = 1; z <= 5; z++)
@@ -198,6 +211,8 @@ class SettingsScreen extends StatelessWidget {
             ],
           ]),
           _Section(l10n.myData, [
+            const _SyncTile(),
+            if (HealthStore.supported) const _HealthTile(),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.swap_horiz),
@@ -235,6 +250,60 @@ class SettingsScreen extends StatelessWidget {
           ]),
         ],
       ),
+    );
+  }
+}
+
+class _SyncTile extends StatelessWidget {
+  const _SyncTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = context.watch<SyncStore?>();
+    if (sync == null) return const SizedBox.shrink();
+    final ok = sync.lastOk;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(sync.failed ? Icons.cloud_off : Icons.cloud_done_outlined),
+      title: Text(l10n.syncTitle),
+      subtitle: Text(
+        sync.running
+            ? l10n.syncRunning
+            : sync.failed
+            ? l10n.syncFailed
+            : ok == null
+            ? l10n.syncWaiting
+            : l10n.syncDone(TimeOfDay.fromDateTime(ok).format(context)),
+      ),
+      trailing: IconButton(
+        icon: const Icon(Icons.sync),
+        tooltip: l10n.syncTitle,
+        onPressed: sync.running ? null : sync.sync,
+      ),
+    );
+  }
+}
+
+class _HealthTile extends StatelessWidget {
+  const _HealthTile();
+
+  @override
+  Widget build(BuildContext context) {
+    context.watch<ProfileStore>(); // the switch belongs to the current profile
+    final health = context.watch<HealthStore?>();
+    if (health == null) return const SizedBox.shrink();
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      secondary: const Icon(Icons.favorite_outline),
+      title: Text(l10n.healthTitle),
+      subtitle: Text(l10n.healthHelp),
+      value: health.enabled,
+      onChanged: (v) async {
+        final messenger = ScaffoldMessenger.of(context);
+        if (!await health.setEnabled(v)) {
+          messenger.showSnackBar(SnackBar(content: Text(l10n.healthDenied)));
+        }
+      },
     );
   }
 }

@@ -387,6 +387,13 @@ class FtmsTreadmill extends Treadmill {
     return c.future;
   }
 
+  void _started() {
+    if (!_awaitingStart) return;
+    _awaitingStart = false;
+    final c = _startCompleter;
+    if (c != null && !c.isCompleted) c.complete();
+  }
+
   static Future<FtmsTreadmill> attach(
     BluetoothDevice device,
     BluetoothService ftms,
@@ -424,11 +431,7 @@ class FtmsTreadmill extends Treadmill {
           if (parsed.elapsedS != null || parsed.totalDistanceM != null) {
             _supportsStartDetection = true;
           }
-          if (_awaitingStart && treadmillDataStarted(parsed)) {
-            _awaitingStart = false;
-            final c = _startCompleter;
-            if (c != null && !c.isCompleted) c.complete();
-          }
+          if (treadmillDataStarted(parsed)) _started();
           _merged = _merged.merge(parsed);
           _data.add(_merged);
         }),
@@ -484,7 +487,8 @@ class FtmsTreadmill extends Treadmill {
       }
     }
 
-    // Only logged for now: they tell what happened on the treadmill's console.
+    // What happened on the treadmill itself. "Started" (0x04) comes at the end of
+    // its countdown, long before the counters move.
     for (final (c, label) in [
       (find(machineStatusChar), 'machine status'),
       (find(trainingStatusChar), 'training status'),
@@ -493,10 +497,12 @@ class FtmsTreadmill extends Treadmill {
       try {
         _subs.add(
           c.onValueReceived.listen(
-            (v) => DiagnosticsLog.instance.event(
-              'FTMS',
-              'RX $label ${hexBytes(v)}',
-            ),
+            (v) {
+              DiagnosticsLog.instance.event('FTMS', 'RX $label ${hexBytes(v)}');
+              if (c.uuid == machineStatusChar && v.isNotEmpty && v[0] == 0x04) {
+                _started();
+              }
+            },
           ),
         );
         await c.setNotifyValue(true);

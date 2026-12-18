@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n.dart';
 import '../state.dart';
+import '../sync.dart';
 
 /// Asks for a first name; null if cancelled or left empty.
 Future<String?> askProfileName(BuildContext context, {String initial = ''}) {
@@ -44,6 +45,7 @@ class ProfilePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<ProfileStore>();
+    final sync = context.watch<SyncStore?>();
     return Wrap(
       spacing: 8,
       runSpacing: 4,
@@ -57,6 +59,12 @@ class ProfilePicker extends StatelessWidget {
             ),
             selected: p == store.current,
             onSelected: (_) => store.select(p),
+          ),
+        for (final r in sync?.elsewhere ?? const <RemoteProfile>[])
+          ActionChip(
+            avatar: const Icon(Icons.cloud_download_outlined, size: 18),
+            label: Text(r.name.isEmpty ? l10n.defaultProfileName : r.name),
+            onPressed: () => sync!.adopt(r),
           ),
         ActionChip(
           avatar: const Icon(Icons.person_add_alt_1, size: 18),

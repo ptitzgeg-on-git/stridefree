@@ -1,7 +1,7 @@
 {
   "@@locale": "en",
   "about": "About",
-  "aboutDescription": "StrideFree – an open, free controller app for Bluetooth FTMS and FitShow treadmills. No subscription, no ads, no locked features. Your data is stored only on this device.",
+  "aboutDescription": "Xeno_Fitness controls Bluetooth FTMS and FitShow treadmills. Your data stays with you. Based on StrideFree, open source (MIT).",
   "activeDays": "Active days",
   "activeWorkout": "Active workout",
   "add": "Add",
@@ -10,7 +10,6 @@
   "addSegment": "Add segment",
   "age": "Age",
   "all": "All",
-  "allFeaturesFree": "ALL FEATURES FREE",
   "allTime": "All time",
   "appleHealth": "Apple Health",
   "appleHealthImportHelp": "Health → profile picture → \"Export All Health Data\". Pick export.xml from export.zip; you can choose which apps' records to import.",
@@ -281,7 +280,7 @@
   "noTreadmillConnected": "No treadmill connected",
   "noWorkoutsPeriod": "No workouts in this period.",
   "noWorkoutsTitle": "No workouts yet. Go for your first run!",
-  "notABackupError": "This is not a StrideFree backup file.",
+  "notABackupError": "This is not a Xeno_Fitness backup file.",
   "notEnoughDataChart": "Not enough data for a chart",
   "pace": "Pace",
   "pause": "Pause",
@@ -446,7 +445,7 @@
       }
     }
   },
-  "stridefreeBackup": "StrideFree backup",
+  "stridefreeBackup": "Xeno_Fitness backup",
   "supportedTreadmills": "Treadmills with FTMS or FitShow modules are supported",
   "system": "System",
   "tcxGPXFiles": "TCX / GPX files",
@@ -471,7 +470,7 @@
   "transferData": "Transfer data",
   "treadmillConnectionLost": "Treadmill connection lost.",
   "treadmillConnectionLostWorkoutPaused": "Treadmill connection lost. Workout paused and saved; reconnecting…",
-  "treadmillNoCommandsHelp": "This treadmill doesn't accept commands from apps. Use its own buttons or remote; StrideFree keeps recording time, speed and distance.",
+  "treadmillNoCommandsHelp": "This treadmill doesn't accept commands from apps. Use its own buttons or remote; Xeno_Fitness keeps recording time, speed and distance.",
   "treadmillNotConnectedHelp": "Treadmill not connected. You can resume once it reconnects.",
   "treadmillSpeedMiles": "Treadmill speed in miles",
   "treadmillSummary": "{speed} km/h · max {maxSpeed} km/h{incline, plural, =0{} other{ · incline {incline}%}}",
@@ -586,6 +585,42 @@
   "@gentleResumeHelp": {
     "placeholders": {
       "speed": {
+        "type": "Object"
+      }
+    }
+  },
+  "syncTitle": "Sync",
+  "syncRunning": "Syncing…",
+  "syncFailed": "Server out of reach. Everything stays on this phone and will be sent later.",
+  "syncWaiting": "Not synced yet",
+  "syncDone": "Up to date at {time}",
+  "healthTitle": "Send to Health Connect",
+  "healthHelp": "Workouts, steps, distance and calories of this profile, readable by Google Health, Samsung Health and others.",
+  "healthDenied": "Health Connect is missing or access was refused.",
+  "deleteProfileSynced": "It stays on the sync server and can be added again.",
+  "@syncDone": {
+    "placeholders": {
+      "time": {
+        "type": "Object"
+      }
+    }
+  },
+  "favorites": "Favorites",
+  "addFavorite": "Add to favorites",
+  "removeFavorite": "Remove from favorites",
+  "phaseNext": "Next",
+  "phaseLast": "Last step",
+  "phaseFaster": "Faster",
+  "phaseSlower": "Slower",
+  "programCapped": "Planned up to {planned} km/h, capped at {limit} km/h by your speed limit (Profile) or the treadmill.",
+  "programBeeps": "Program beeps",
+  "programBeepsHelp": "3 beeps before each speed change, over your music",
+  "@programCapped": {
+    "placeholders": {
+      "planned": {
+        "type": "Object"
+      },
+      "limit": {
         "type": "Object"
       }
     }

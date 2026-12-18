@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n.dart';
+import '../logo.dart';
 import '../models.dart';
 import '../state.dart';
+import '../widgets.dart';
 import 'profiles.dart';
+import 'programs.dart';
 import 'scan.dart';
 import 'workout.dart';
 
@@ -30,6 +33,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final hist = context.watch<HistoryStore>();
     final settings = context.watch<SettingsStore>();
     final cs = Theme.of(context).colorScheme;
+    final favorites = [
+      for (final p in context.watch<ProgramStore>().all)
+        if (settings.favorites.contains(p.id)) p,
+    ];
     final weekKm = hist.thisWeekKm().fold(0.0, (a, b) => a + b);
 
     return Scaffold(
@@ -39,28 +46,13 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Row(
               children: [
-                Text(
-                  'StrideFree',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: cs.primaryContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+                const XenoLogo(size: 44),
+                const SizedBox(width: 12),
+                Expanded(
                   child: Text(
-                    l10n.allFeaturesFree,
-                    style: TextStyle(
-                      fontSize: 10,
+                    'Xeno_Fitness',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: cs.onPrimaryContainer,
                     ),
                   ),
                 ),
@@ -212,7 +204,63 @@ class _HomeScreenState extends State<HomeScreen> {
                     : null,
               ),
             ),
+            if (favorites.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              Text(
+                l10n.favorites,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                height: 112,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: favorites.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) => _FavoriteCard(favorites[i]),
+                ),
+              ),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FavoriteCard extends StatelessWidget {
+  final WorkoutProgram p;
+  const _FavoriteCard(this.p);
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 190,
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => showProgramDetail(context, p),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  fmtDuration(p.totalSec),
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+                const SizedBox(height: 6),
+                Expanded(child: ProgramChart(program: p)),
+              ],
+            ),
+          ),
         ),
       ),
     );

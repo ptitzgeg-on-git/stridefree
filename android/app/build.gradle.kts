@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.stridefree.stride_free"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // needed by Health Connect
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -22,7 +22,7 @@ android {
         applicationId = "com.candykimy.stridefree"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(26, flutter.minSdkVersion) // Health Connect
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

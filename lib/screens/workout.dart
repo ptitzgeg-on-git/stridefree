@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n.dart';
 import '../models.dart';
+import '../program_view.dart';
 import '../state.dart';
 import '../widgets.dart';
 import 'history.dart';
@@ -142,14 +143,59 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     final hr = wc.hr;
     final zone = settings.hrZone(hr);
     final paused = wc.state == RunState.paused;
-    final seg = wc.currentSegment;
-    final next = wc.nextSegment;
     final remainingTotal = wc.program != null
         ? wc.program!.totalSec - wc.elapsed
         : (wc.goal.type == GoalType.time
               ? (wc.goal.value * 60).round() - wc.elapsed
               : null);
 
+    final wide = MediaQuery.sizeOf(context).width > 700;
+    final buttons = Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 60,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: paused ? cs.primary : cs.secondaryContainer,
+                foregroundColor: paused
+                    ? cs.onPrimary
+                    : cs.onSecondaryContainer,
+              ),
+              icon: Icon(
+                paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                size: 30,
+              ),
+              label: Text(
+                paused ? l10n.resume : l10n.pause,
+                style: const TextStyle(fontSize: 18),
+              ),
+              onPressed: () async {
+                final ok = await wc.togglePause();
+                if (!ok && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.treadmillNotConnectedHelp)),
+                  );
+                }
+              },
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          height: 60,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: cs.errorContainer,
+              foregroundColor: cs.onErrorContainer,
+            ),
+            icon: const Icon(Icons.stop_rounded, size: 30),
+            label: Text(l10n.finish, style: const TextStyle(fontSize: 18)),
+            onPressed: () => _confirmStop(context),
+          ),
+        ),
+      ],
+    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -157,6 +203,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
+          toolbarHeight: wide ? 40 : null,
           title: Text(wc.title),
           leading: IconButton(
             icon: const Icon(Icons.close),
@@ -164,11 +211,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           ),
         ),
         body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final wide = c.maxWidth > 700;
+          child: Builder(
+            builder: (context) {
               final metrics = _Metrics(wc: wc, hr: hr, zone: zone);
-              final controls = _Controls(wc: wc);
               final board = _Board(
                 wc: wc,
                 paused: paused,
@@ -176,46 +221,12 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 wide: wide,
               );
               return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: EdgeInsets.fromLTRB(16, wide ? 2 : 8, 16, 24),
                 children: [
                   // ---- progress ----
                   if (wc.program != null) ...[
-                    ProgramChart(
-                      program: wc.program!,
-                      elapsedSec: wc.elapsed,
-                      height: 56,
-                    ),
-                    const SizedBox(height: 8),
-                    if (seg != null)
-                      Row(
-                        children: [
-                          Text(
-                            l10n.segmentProgress(
-                              wc.segmentIndex + 1,
-                              wc.program!.segments.length,
-                            ),
-                            style: TextStyle(color: cs.onSurfaceVariant),
-                          ),
-                          const Spacer(),
-                          Text(
-                            next != null
-                                ? l10n.nextSegment(
-                                    next.speed.toStringAsFixed(1),
-                                    next.incline.round(),
-                                    fmtDuration(wc.segmentRemaining),
-                                  )
-                                : l10n.lastSegment(
-                                    fmtDuration(wc.segmentRemaining),
-                                  ),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: wc.segmentRemaining <= 5
-                                  ? cs.tertiary
-                                  : cs.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
+                    PhasePanel(wc: wc, wide: wide),
+                    SizedBox(height: wide ? 0 : 12),
                   ] else if (wc.progress != null) ...[
                     LinearProgressIndicator(
                       value: wc.progress,
@@ -351,8 +362,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     ),
                   board,
                   const SizedBox(height: 12),
-                  controls,
-                  const SizedBox(height: 16),
+                  _InclineControls(wc: wc),
                   metrics,
                 ],
               );
@@ -362,59 +372,25 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 60,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: paused
-                            ? cs.primary
-                            : cs.secondaryContainer,
-                        foregroundColor: paused
-                            ? cs.onPrimary
-                            : cs.onSecondaryContainer,
+            child: wide
+                ? Row(
+                    children: [
+                      SizedBox(
+                        width: 300,
+                        child: _SpeedBar(wc: wc, wide: true),
                       ),
-                      icon: Icon(
-                        paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                        size: 30,
-                      ),
-                      label: Text(
-                        paused ? l10n.resume : l10n.pause,
-                        style: const TextStyle(fontSize: 18),
-                      ),
-                      onPressed: () async {
-                        final ok = await wc.togglePause();
-                        if (!ok && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(l10n.treadmillNotConnectedHelp),
-                            ),
-                          );
-                        }
-                      },
-                    ),
+                      const SizedBox(width: 16),
+                      Expanded(child: buttons),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _SpeedBar(wc: wc, wide: false),
+                      const SizedBox(height: 12),
+                      buttons,
+                    ],
                   ),
-                ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  height: 60,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: cs.errorContainer,
-                      foregroundColor: cs.onErrorContainer,
-                    ),
-                    icon: const Icon(Icons.stop_rounded, size: 30),
-                    label: Text(
-                      l10n.finish,
-                      style: const TextStyle(fontSize: 18),
-                    ),
-                    onPressed: () => _confirmStop(context),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -451,9 +427,9 @@ class _Board extends StatelessWidget {
     final speed = _Hero(
       label: l10n.speedHero,
       value: wc.speed.toStringAsFixed(1),
-      size: 130,
+      size: wide && wc.program != null ? 104 : 130,
       sub: l10n.speedTarget(wc.targetSpeed.toStringAsFixed(1)),
-      color: cs.primary,
+      color: speedColor(wc.speed),
     );
     final others = Column(
       children: [
@@ -467,12 +443,12 @@ class _Board extends StatelessWidget {
             value: wc.kcal.toStringAsFixed(0),
           ),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: wide ? 4 : 12),
         row(
           _Hero(
             label: paused ? l10n.paused : l10n.timeHero,
             value: fmtDuration(wc.elapsed),
-            sub: timeLeft != null
+            sub: timeLeft != null && wc.program == null
                 ? l10n.timeLeft(fmtDuration(timeLeft!.clamp(0, 99999)))
                 : null,
             color: paused ? cs.tertiary : null,
@@ -493,7 +469,7 @@ class _Board extends StatelessWidget {
         ],
       );
     }
-    return Column(children: [speed, const SizedBox(height: 12), others]);
+    return others; // the speed is in the bar at the bottom
   }
 }
 
@@ -597,9 +573,140 @@ class _Metrics extends StatelessWidget {
   }
 }
 
-class _Controls extends StatelessWidget {
+/// Always on screen, whatever the rest shows: speed, minus, plus and presets.
+class _SpeedBar extends StatelessWidget {
   final WorkoutController wc;
-  const _Controls({required this.wc});
+  final bool wide;
+  const _SpeedBar({required this.wc, required this.wide});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final s = context.watch<SettingsStore>();
+    final most = wc.dev.treadmill?.maxSpeed ?? 99;
+    final color = speedColor(wc.speed);
+
+    Widget button(IconData icon, String tip, int dir) => SizedBox(
+      width: wide ? 72 : 84,
+      height: wide ? 60 : 72,
+      child: IconButton.filledTonal(
+        style: IconButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+        ),
+        tooltip: tip,
+        onPressed: () => wc.nudgeSpeed(dir),
+        icon: Icon(icon, size: 36),
+      ),
+    );
+
+    // On the console the big speed is on the board: only the target is here.
+    final readout = wide
+        ? Column(
+            children: [
+              Text(
+                wc.targetSpeed.toStringAsFixed(1),
+                style: const TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text('km/h', style: TextStyle(color: cs.onSurfaceVariant)),
+            ],
+          )
+        : Column(
+            children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: wc.speed),
+                duration: const Duration(milliseconds: 400),
+                builder: (_, v, _) => Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: v.toStringAsFixed(1)),
+                      TextSpan(
+                        text: ' km/h',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  style: TextStyle(
+                    fontSize: 68,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    color: color,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              Text(
+                l10n.speedTarget(wc.targetSpeed.toStringAsFixed(1)),
+                style: TextStyle(color: cs.onSurfaceVariant),
+              ),
+            ],
+          );
+    final adjust = Row(
+      children: [
+        button(Icons.remove_rounded, l10n.phaseSlower, -1),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FittedBox(fit: BoxFit.scaleDown, child: readout),
+        ),
+        const SizedBox(width: 8),
+        button(Icons.add_rounded, l10n.phaseFaster, 1),
+      ],
+    );
+    if (wide) return SizedBox(height: 60, child: adjust);
+
+    Widget preset(double v) {
+      final on = wc.targetSpeed == v;
+      return Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: TextButton(
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              backgroundColor: speedColor(v).withValues(alpha: on ? 1 : 0.16),
+              foregroundColor: on ? onSpeedColor : speedColor(v),
+            ),
+            onPressed: () => wc.setSpeed(v),
+            child: Text(
+              v.toStringAsFixed(0),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        BeltStripes(speed: wc.speed, color: color),
+        const SizedBox(height: 10),
+        SizedBox(height: 90, child: adjust),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              for (final v in const [3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0])
+                if (v <= most && v <= s.speedLimit) preset(v),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _InclineControls extends StatelessWidget {
+  final WorkoutController wc;
+  const _InclineControls({required this.wc});
 
   @override
   Widget build(BuildContext context) {
@@ -608,26 +715,6 @@ class _Controls extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AdjustControl(
-          label: l10n.speedMetric,
-          value: wc.targetSpeed.toStringAsFixed(1),
-          onMinus: () => wc.nudgeSpeed(-1),
-          onPlus: () => wc.nudgeSpeed(1),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          alignment: WrapAlignment.center,
-          children: [
-            for (final v in [3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0])
-              if (v <= (t?.maxSpeed ?? 99) && v <= s.speedLimit)
-                ActionChip(
-                  label: Text(v.toStringAsFixed(0)),
-                  onPressed: () => wc.setSpeed(v),
-                ),
-          ],
-        ),
         if (s.manualInclineEnabled) ...[
           const SizedBox(height: 12),
           Card(

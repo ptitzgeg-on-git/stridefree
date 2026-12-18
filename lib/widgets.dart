@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'l10n.dart';
 import 'models.dart';
+import 'program_view.dart' show speedColor;
 
 const zoneColors = [
   Color(0xFF616161), // no data
@@ -194,13 +195,7 @@ class ProgramChart extends StatelessWidget {
       height: height,
       width: double.infinity,
       child: CustomPaint(
-        painter: _ProgramPainter(
-          program,
-          elapsedSec,
-          cs.primary,
-          cs.tertiary,
-          cs.onSurface.withValues(alpha: 0.15),
-        ),
+        painter: _ProgramPainter(program, elapsedSec, cs.tertiary),
       ),
     );
   }
@@ -209,8 +204,8 @@ class ProgramChart extends StatelessWidget {
 class _ProgramPainter extends CustomPainter {
   final WorkoutProgram p;
   final int? elapsed;
-  final Color active, incline, idle;
-  _ProgramPainter(this.p, this.elapsed, this.active, this.incline, this.idle);
+  final Color incline;
+  _ProgramPainter(this.p, this.elapsed, this.incline);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -230,11 +225,13 @@ class _ProgramPainter extends CustomPainter {
       final current =
           elapsed != null && elapsed! >= t && elapsed! < t + s.durationSec;
       final paint = Paint()
-        ..color = current
-            ? active
-            : done
-            ? active.withValues(alpha: 0.45)
-            : (elapsed == null ? active.withValues(alpha: 0.75) : idle);
+        ..color = speedColor(s.speed).withValues(
+          alpha: elapsed == null || current
+              ? 1
+              : done
+              ? 0.3
+              : 0.6,
+        );
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(
